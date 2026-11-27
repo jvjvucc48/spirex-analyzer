@@ -2,6 +2,14 @@ name: Build APK
 on:
   push:
     branches: [main]
+    paths:
+      - 'android/**'
+      - 'assets/**'
+      - 'lib/**'
+      - 'test/**'
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
+      - 'analysis_options.yaml'
   workflow_dispatch:
 permissions:
   contents: write

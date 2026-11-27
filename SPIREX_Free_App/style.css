@@ -1,0 +1,247 @@
+@import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800;900&family=Chakra+Petch:wght@400;500;600;700&display=swap');
+:root{
+  --bg:#030F0A;--base:#071610;--card:#0A2318;--elev:#0B1220;--surface:#0F172A;
+  --line:rgba(255,255,255,0.18);--line-soft:rgba(255,255,255,0.08);
+  --green:#00E692;--green2:#0ECB81;--neon:#3BFFB3;--green-soft:#66F9A1;--green-deep:#08A865;
+  --gold:#C99A10;--gold-bright:#FFCC00;--gold-soft:#FFFBEB;--gold-border:rgba(184,134,11,0.45);
+  --red:#C8102E;--red-alt:#CC142B;--red-deep:#BC002D;--orange:#E07010;
+  --text:#FFFFFF;--text2:rgba(255,255,255,0.62);--muted:rgba(255,255,255,0.40);
+  --panel:linear-gradient(145deg,#0A2318,#071610);
+  --input:#030F0A;
+}
+[data-theme="light"]{
+  --bg:#F2F7F3;--base:#FFFFFF;--card:#FFFFFF;--elev:#F7FAF8;--surface:#FFFFFF;
+  --line:rgba(11,18,32,0.16);--line-soft:rgba(11,18,32,0.08);
+  --green:#08A865;--green2:#0ECB81;--neon:#00E692;--green-soft:#0B7A4B;--green-deep:#065F3D;
+  --gold:#A87E00;--gold-bright:#C99A10;--gold-soft:#7A5C00;--gold-border:rgba(168,126,0,0.4);
+  --red:#C8102E;--red-alt:#CC142B;--red-deep:#BC002D;--orange:#C25E0A;
+  --text:#0B1220;--text2:rgba(11,18,32,0.62);--muted:rgba(11,18,32,0.45);
+  --panel:linear-gradient(145deg,#FFFFFF,#F2F7F3);
+  --input:#FFFFFF;
+}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at 85% -10%,rgba(0,230,146,0.10) 0,transparent 40%),var(--bg);color:var(--text);font-family:'Cairo',sans-serif;min-height:100vh}
+.app-shell{max-width:1180px;margin:auto;padding:0 22px 30px}
+.topbar{height:72px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line-soft)}
+.brand{display:flex;align-items:center;gap:12px}
+.brand-mark{width:42px;height:42px;border:1px solid rgba(0,230,146,0.47);border-radius:12px;display:grid;place-items:center;color:var(--green);font:800 26px 'Chakra Petch';background:rgba(0,230,146,0.08);box-shadow:0 0 24px rgba(0,230,146,0.08)}
+.brand strong{font:700 19px 'Chakra Petch';letter-spacing:1px}.brand strong span{color:var(--green)}
+.brand small{display:block;color:var(--muted);font:10px 'Chakra Petch';letter-spacing:2px;margin-top:2px}
+.top-actions{display:flex;align-items:center;gap:9px}
+.live-dot{font-size:10px;color:var(--neon);background:rgba(0,230,146,0.09);padding:5px 10px;border-radius:30px;border:1px solid rgba(14,203,129,0.3)}
+.live-dot:before{content:"";display:inline-block;width:6px;height:6px;background:var(--green);border-radius:50%;margin-left:6px;box-shadow:0 0 8px var(--green)}
+.streak-badge{font:600 11px 'Chakra Petch';color:var(--gold-bright);background:rgba(201,154,16,0.10);border:1px solid var(--gold-border);padding:5px 10px;border-radius:30px}
+.icon-btn{background:var(--card);border:1px solid var(--line-soft);color:var(--green);font-size:22px;border-radius:10px;width:38px;height:38px;cursor:pointer}
+main{padding-top:22px;padding-bottom:74px}
+.tab[hidden]{display:none}
+.welcome-row{display:flex;align-items:end;justify-content:space-between;margin-bottom:16px}
+.eyebrow{font-size:10px;color:var(--green);letter-spacing:1.2px;margin:0 0 5px;font-weight:700}
+.welcome-row h1{font-size:26px;margin:0;font-weight:800}.welcome-row h1 span{color:var(--green)}
+/* الوكيل */
+.agent-card{margin-bottom:16px;padding:15px 17px;border-radius:14px;background:var(--panel);border:1px solid rgba(14,203,129,0.30)}
+.agent-head{display:flex;align-items:center;gap:12px}
+.agent-orb{width:11px;height:11px;border-radius:50%;background:var(--green);box-shadow:0 0 12px var(--green);animation:pulse 2s infinite}
+@keyframes pulse{50%{opacity:.45}}
+.agent-head b{font-size:13px}.agent-head small{display:block;color:var(--muted);font-size:10px}
+.agent-side{margin-inline-start:auto;text-align:left;font-size:10px;color:var(--muted)}
+/* شريط الأسواق */
+.market-strip{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px}
+.mini-market,.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px}
+.mini-market{padding:13px 15px;display:flex;flex-direction:column;gap:3px}
+.mini-market span{font-size:10px;color:var(--muted)}
+.mini-market b{font:600 19px 'Chakra Petch';direction:ltr;text-align:right}
+.mini-market small{font-size:10px;color:var(--green-soft)}
+.fng-tile{position:relative}.fng-tile i{position:absolute;inset-inline:15px;bottom:8px;height:3px;border-radius:3px;background:linear-gradient(90deg,#C8102E,#E07010,#C99A10,#0ECB81);opacity:.7}
+.fng-tile i:after{content:"";position:absolute;top:-3px;inset-inline-start:var(--f,50%);width:7px;height:9px;border-radius:2px;background:var(--text)}
+/* إحصائيات */
+.stats-row{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px}
+.stat-card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:2px}
+.stat-card b{font:700 20px 'Chakra Petch';color:var(--green)}
+.stat-card small{font-size:10px;color:var(--muted)}
+/* لوحات عامة */
+.panel{padding:18px;margin-bottom:15px}
+.panel-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:15px;flex-wrap:wrap;gap:6px}
+.panel h2{font-size:16px;margin:0;font-weight:700}
+.free-tag{font-size:10px;color:var(--neon);border:1px solid rgba(0,230,146,0.4);padding:4px 9px;border-radius:20px;background:rgba(0,230,146,0.07)}
+.subtle{font-size:10px;color:var(--muted)}
+.hint{font-size:10px;color:var(--muted);line-height:1.8;margin:10px 2px 0}
+/* تبويب الأسواق */
+.market-tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:14px}
+.market-tab{background:var(--card);border:1px solid var(--line-soft);color:var(--text2);padding:10px;border-radius:11px;font:700 12px 'Cairo';cursor:pointer}
+.market-tab.active{background:rgba(0,230,146,0.12);color:var(--green);border-color:rgba(14,203,129,0.45)}
+/* عناصر التحكم */
+.controls{display:grid;grid-template-columns:1fr 1fr auto;gap:10px;align-items:end}
+.controls label{font-size:11px;color:var(--muted);display:flex;flex-direction:column;gap:5px}
+select,input[type="number"],.small-input{background:var(--input);color:var(--text);border:1px solid var(--line-soft);border-radius:9px;padding:10px 12px;font:12px 'Cairo';outline:none;width:100%}
+select:focus,input:focus{border-color:rgba(14,203,129,0.5)}
+.primary-btn{background:var(--green);color:#04160D;border:0;border-radius:9px;padding:11px 20px;font:800 12px 'Cairo';cursor:pointer;white-space:nowrap}
+.primary-btn:disabled{opacity:.55;cursor:wait}
+.primary-btn span{font-size:14px;margin-right:5px}
+.primary-btn.wide{width:100%;margin-top:12px}
+.ghost-btn{background:var(--card);border:1px solid var(--line-soft);color:var(--text2);border-radius:9px;padding:9px 12px;font:600 11px 'Cairo';cursor:pointer;text-decoration:none;text-align:center}
+.ghost-btn.win{color:var(--green);border-color:rgba(14,203,129,0.4)}
+.ghost-btn.loss{color:var(--red-alt);border-color:rgba(200,16,46,0.4)}
+.file-btn{display:inline-block}
+/* التأكيد متعدد الأطر */
+.confluence-row{display:flex;align-items:center;gap:8px;margin:12px 0 0;font-size:11px;color:var(--muted)}
+.confluence-badge{font:700 10px 'Chakra Petch';padding:3px 9px;border-radius:20px;border:1px solid var(--line-soft);color:var(--text2)}
+.confluence-badge.agree{color:var(--green);border-color:rgba(14,203,129,0.45);background:rgba(0,230,146,0.08)}
+.confluence-badge.clash{color:var(--red-alt);border-color:rgba(200,16,46,0.45);background:rgba(200,16,46,0.08)}
+/* ترويسة الأصل */
+.asset-heading{display:flex;justify-content:space-between;align-items:center;margin:18px 0 12px}
+.asset-heading h3{margin:0;font-size:16px}
+.asset-heading small{color:var(--muted);font-size:11px}
+.price-block{text-align:left;display:flex;flex-direction:column}
+.price-block strong{font:700 21px 'Chakra Petch';direction:ltr}
+.price-block small{font:12px 'Chakra Petch';color:var(--muted)}
+/* الشارت */
+.chart-wrap{background:var(--input);border:1px solid var(--line-soft);border-radius:12px;padding:12px}
+.chart-meta{display:flex;justify-content:space-between;color:var(--muted);font-size:10px;margin-bottom:6px}
+canvas{width:100%;display:block}
+.chart-legend{display:flex;gap:14px;margin-top:8px;font-size:9px;color:var(--muted);flex-wrap:wrap}
+.chart-legend i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-left:4px;vertical-align:-1px}
+/* بطاقة الإشارة */
+.signal-card{margin-top:13px;padding:15px;border-radius:12px;background:linear-gradient(110deg,rgba(0,230,146,0.07),var(--card));border:1px solid rgba(14,203,129,0.3)}
+.signal-card.sell{background:linear-gradient(110deg,rgba(200,16,46,0.07),var(--card));border-color:rgba(200,16,46,0.35)}
+.signal-card.wait{border-color:rgba(184,134,11,0.45)}
+.signal-top{display:flex;justify-content:space-between;align-items:center}
+.grade{font:700 11px 'Chakra Petch';padding:3px 10px;border-radius:20px;border:1px solid var(--gold-border);color:var(--gold-bright);background:rgba(201,154,16,0.08)}
+.signal-main{display:flex;align-items:center;gap:14px;margin:6px 0 8px}
+.signal-main strong{font:800 26px 'Chakra Petch';color:var(--gold-bright)}
+.signal-main span{font-size:11px;color:var(--muted);line-height:1.7}
+.signal-status{font-size:10px;color:var(--neon);background:rgba(0,230,146,0.07);border:1px solid rgba(14,203,129,0.3);border-radius:8px;padding:6px 10px;margin-bottom:11px}
+.signal-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.signal-grid div{border-top:1px solid var(--line-soft);padding-top:8px;display:flex;flex-direction:column;gap:3px}
+.signal-grid small{font-size:10px;color:var(--muted)}
+.signal-grid b{font:600 12px 'Chakra Petch';direction:ltr;text-align:right}
+/* خطة الصفقة */
+.plan-card{margin-top:13px;padding:15px;border-radius:12px;background:var(--card);border:1px solid var(--line-soft)}
+.rr-badge{font:700 12px 'Chakra Petch';color:var(--gold-bright);background:rgba(201,154,16,0.10);border:1px solid var(--gold-border);padding:4px 11px;border-radius:20px}
+.plan-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.plan-item{padding:10px 11px;border-radius:10px;border:1px solid var(--line-soft);display:flex;flex-direction:column;gap:3px}
+.plan-item small{font-size:9px;color:var(--muted)}
+.plan-item b{font:700 14px 'Chakra Petch';direction:ltr;text-align:right}
+.plan-item.buy{border-color:rgba(14,203,129,0.4)}.plan-item.buy b{color:var(--green)}
+.plan-item.stop{border-color:rgba(200,16,46,0.4)}.plan-item.stop b{color:var(--red-alt)}
+.plan-item.t1 b{color:var(--gold-bright)}
+.plan-item.t2 b{color:var(--gold)}
+.plan-notes{display:flex;flex-direction:column;gap:4px;margin-top:11px;font-size:10px;color:var(--text2)}
+.plan-notes span b{color:var(--green-soft)}
+.news-warn{margin-top:10px;font-size:10px;color:var(--orange);background:rgba(224,112,16,0.09);border:1px solid rgba(224,112,16,0.35);border-radius:9px;padding:8px 11px;line-height:1.7}
+/* أزرار الإجراءات */
+.action-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:13px}
+.disclaimer{font-size:10px;color:var(--gold-soft);margin:12px 2px 0;opacity:.75;line-height:1.8}
+/* الرؤية */
+.upload-box{display:flex;flex-direction:column;gap:3px;border:1px dashed rgba(14,203,129,0.5);border-radius:12px;padding:18px;text-align:center;color:var(--green);font:700 13px 'Cairo';cursor:pointer;background:rgba(0,230,146,0.04)}
+.upload-box small{color:var(--muted);font-weight:400;font-size:10px}
+.vision-result{margin-top:12px;background:var(--input);border:1px solid var(--line-soft);border-radius:11px;padding:12px;font-size:11px;line-height:2}
+.vision-result b{color:var(--green)}
+/* عمودان */
+.two-col{display:grid;grid-template-columns:1fr 1fr;gap:15px}
+.two-col .panel{min-width:0}
+.indicator-list,.check-list{display:flex;flex-direction:column}
+.indicator-row,.check-row{display:flex;justify-content:space-between;align-items:center;padding:8px 2px;border-bottom:1px solid var(--line-soft);font-size:11px}
+.indicator-row:last-child,.check-row:last-child{border:0}
+.indicator-row span:first-child,.check-row span:first-child{color:var(--text2)}
+.indicator-row b{font:600 12px 'Chakra Petch';direction:ltr}
+.check-mark{font-size:12px;color:var(--muted)}.check-mark.ok{color:var(--green)}
+/* أزرار نصية */
+.text-btn{border:0;background:transparent;color:var(--green);font:600 11px 'Cairo';cursor:pointer;padding:4px}
+/* جداول */
+.table-wrap{overflow:auto}
+table{width:100%;border-collapse:collapse;font-size:11px;text-align:right}
+th{color:var(--muted);font-weight:500;padding:9px;border-bottom:1px solid var(--line-soft)}
+td{padding:11px 9px;border-bottom:1px solid var(--line-soft)}
+td b{font:600 12px 'Chakra Petch'}
+.coin-cell{display:flex;align-items:center;gap:8px}
+.coin-cell img{width:20px;height:20px;border-radius:50%}
+/* الرائج */
+.trending-list{display:flex;flex-direction:column;gap:8px}
+.trend-item{display:flex;align-items:center;gap:10px;padding:9px 11px;background:var(--input);border:1px solid var(--line-soft);border-radius:9px;font-size:11px}
+.trend-item img{width:20px;height:20px;border-radius:50%}
+.trend-item b{font:600 11px 'Chakra Petch'}
+.trend-item small{color:var(--muted);margin-inline-start:auto}
+/* الذهب */
+.gold-row{display:flex;align-items:center;gap:12px;font-size:12px;color:var(--text2);flex-wrap:wrap}
+.gold-row b{font:700 22px 'Chakra Petch';color:var(--gold-bright);direction:ltr}
+.gold-row small{color:var(--muted);font-size:10px}
+/* الأخبار */
+.news-list{display:flex;flex-direction:column;gap:8px}
+.news-item{display:flex;align-items:center;gap:10px;padding:10px 12px;background:var(--input);border:1px solid var(--line-soft);border-radius:10px;font-size:11px}
+.news-item .impact{font:700 10px 'Chakra Petch';padding:2px 9px;border-radius:15px;white-space:nowrap}
+.impact.high{background:rgba(200,16,46,0.12);color:var(--red-alt);border:1px solid rgba(200,16,46,0.4)}
+.impact.mid{background:rgba(224,112,16,0.12);color:var(--orange);border:1px solid rgba(224,112,16,0.4)}
+.news-item .when{margin-inline-start:auto;font:10px 'Chakra Petch';color:var(--muted);white-space:nowrap}
+.news-item.near{border-color:rgba(200,16,46,0.5);background:rgba(200,16,46,0.06)}
+.links-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}
+.links-grid a{color:var(--green);border:1px solid var(--line-soft);border-radius:10px;padding:12px;font-size:11px;text-align:center;text-decoration:none;background:var(--input)}
+/* الحاسبة */
+.calc-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.calc-grid label{font-size:11px;color:var(--muted);display:flex;flex-direction:column;gap:5px}
+.calc-result{margin-top:13px;background:var(--input);border:1px solid rgba(14,203,129,0.35);border-radius:11px;padding:13px;font-size:11px;line-height:2.1}
+.calc-result b{font:700 15px 'Chakra Petch';color:var(--green)}
+.calc-result .warn{color:var(--orange)}
+/* الدفتر */
+.journal-form{display:grid;grid-template-columns:1.2fr .8fr .8fr 1.2fr auto;gap:8px;align-items:end;margin-bottom:13px}
+.journal-form label{font-size:11px;color:var(--muted);display:flex;flex-direction:column;gap:5px}
+.journal-stats{display:flex;gap:9px;flex-wrap:wrap;margin-bottom:11px}
+.journal-stats span{font:600 11px 'Chakra Petch';color:var(--text2);background:var(--input);border:1px solid var(--line-soft);border-radius:9px;padding:7px 12px}
+.journal-stats span b{color:var(--green)}
+.watch-list,.history-list,.alerts-list{display:flex;flex-direction:column;gap:8px}
+.watch-item,.history-item,.alert-item{display:flex;justify-content:space-between;align-items:center;padding:10px 12px;background:var(--input);border:1px solid var(--line-soft);border-radius:9px;font-size:11px;gap:8px}
+.watch-item button{border:0;color:var(--red-alt);background:transparent;cursor:pointer;font:600 11px 'Cairo'}
+.history-item small,.alert-item small{color:var(--muted);font-size:9px}
+.history-item b{font:600 12px 'Chakra Petch'}
+.empty-state{color:var(--muted);font-size:11px;padding:12px 3px;text-align:center}
+/* الإعدادات */
+.setting-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 2px;border-bottom:1px solid var(--line-soft);flex-wrap:wrap}
+.setting-row:last-child{border:0}
+.setting-row>span{font-size:12px}
+.setting-row>span small{display:block;color:var(--muted);font-size:10px;margin-top:2px}
+.switch input{display:none}
+.switch i{display:block;width:44px;height:24px;border-radius:20px;background:var(--line-soft);border:1px solid var(--line-soft);position:relative;cursor:pointer;transition:.2s}
+.switch i:after{content:"";position:absolute;top:2px;inset-inline-start:2px;width:18px;height:18px;border-radius:50%;background:var(--muted);transition:.2s}
+.switch input:checked+i{background:rgba(0,230,146,0.3);border-color:rgba(14,203,129,0.5)}
+.switch input:checked+i:after{inset-inline-start:22px;background:var(--green)}
+.small-select,.small-input{width:150px}
+.about-list{display:flex;flex-direction:column}
+.about-list div{display:flex;justify-content:space-between;padding:9px 2px;border-bottom:1px solid var(--line-soft);font-size:11px}
+.about-list div:last-child{border:0}
+.about-list b{color:var(--text2)}
+.about-list span{color:var(--muted);font-size:10px}
+/* تذييل وشريط سفلي */
+footer{display:flex;justify-content:space-between;gap:10px;color:var(--muted);font-size:10px;padding:10px 3px 20px}
+footer span:first-child{font:11px 'Chakra Petch';color:var(--green);letter-spacing:1px}
+.bottom-nav{position:fixed;bottom:0;inset-inline:0;display:grid;grid-template-columns:repeat(6,1fr);background:rgba(3,15,10,0.92);backdrop-filter:blur(12px);border-top:1px solid var(--line-soft);padding:7px 4px calc(7px + env(safe-area-inset-bottom));z-index:20}
+[data-theme="light"] .bottom-nav{background:rgba(255,255,255,0.94)}
+.nav-btn{background:none;border:0;color:var(--muted);display:flex;flex-direction:column;align-items:center;gap:2px;font:600 9px 'Cairo';cursor:pointer;padding:3px}
+.nav-btn i{font-size:17px;font-style:normal}
+.nav-btn.active{color:var(--green)}
+.toast{position:fixed;bottom:84px;left:50%;transform:translate(-50%,20px);background:var(--elev);border:1px solid rgba(14,203,129,0.4);color:var(--text);padding:10px 16px;border-radius:9px;font-size:11px;opacity:0;pointer-events:none;transition:.25s;z-index:30;max-width:88%;text-align:center}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+/* الجوال */
+@media(max-width:700px){
+  .app-shell{padding:0 12px 24px}.topbar{height:62px}
+  .welcome-row h1{font-size:21px}
+  .brand small{display:none}
+  .live-dot{display:none}
+  .market-strip{grid-template-columns:repeat(2,1fr);gap:8px}
+  .mini-market{padding:11px 10px}.mini-market b{font-size:16px}
+  .stats-row{grid-template-columns:repeat(2,1fr);gap:8px}
+  .panel{padding:14px}.panel h2{font-size:15px}
+  .controls{grid-template-columns:1fr 1fr}.controls .primary-btn{grid-column:1/-1}
+  .two-col{grid-template-columns:1fr}
+  .signal-grid{grid-template-columns:repeat(2,1fr);row-gap:12px}
+  .signal-main{flex-direction:column;align-items:flex-start;gap:3px}
+  .signal-main strong{font-size:23px}
+  .plan-grid{grid-template-columns:repeat(2,1fr)}
+  .calc-grid{grid-template-columns:repeat(2,1fr)}
+  .journal-form{grid-template-columns:1fr 1fr}
+  .journal-form label:last-of-type{grid-column:1/-1}
+  .journal-form .primary-btn{grid-column:1/-1}
+  .links-grid{grid-template-columns:repeat(2,1fr)}
+  .market-tabs{gap:5px}.market-tab{font-size:11px;padding:9px 4px}
+  footer{flex-wrap:wrap}
+  .brand strong{font-size:15px}
+  .agent-side{display:none}
+}

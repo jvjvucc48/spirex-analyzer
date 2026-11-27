@@ -1,0 +1,79 @@
+name: Validate SPIREX PWA
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'SPIREX_Free_App/**'
+      - '.github/workflows/validate-pwa.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check JavaScript syntax
+        run: |
+          for file in SPIREX_Free_App/*.js SPIREX_Free_App/js/*.js; do
+            node --check "$file"
+          done
+      - name: Validate manifest and local assets
+        run: |
+          python3 - <<'PY'
+          import json
+          import re
+          from html.parser import HTMLParser
+          from pathlib import Path
+          from urllib.parse import urlsplit
+
+          root = Path('SPIREX_Free_App')
+          manifest = json.loads((root / 'manifest.webmanifest').read_text(encoding='utf-8'))
+          assert manifest.get('display') == 'standalone'
+          assert manifest.get('start_url') and manifest.get('scope')
+
+          class Assets(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.refs = []
+              def handle_starttag(self, tag, attrs):
+                  for name, value in attrs:
+                      if name in ('src', 'href') and value:
+                          self.refs.append(value)
+
+          parser = Assets()
+          parser.feed((root / 'index.html').read_text(encoding='utf-8'))
+          refs = parser.refs + [icon['src'] for icon in manifest.get('icons', [])]
+          for ref in refs:
+              parsed = urlsplit(ref)
+              if parsed.scheme or parsed.netloc or not parsed.path or parsed.path.startswith('#'):
+                  continue
+              target = (root / parsed.path).resolve()
+              if root.resolve() not in target.parents and target != root.resolve():
+                  raise SystemExit(f'Asset escapes PWA directory: {ref}')
+              if not target.is_file():
+                  raise SystemExit(f'Missing local asset: {ref}')
+
+          worker = (root / 'sw.js').read_text(encoding='utf-8')
+          assets = re.search(r'const ASSETS = \[(.*?)\];', worker, re.S)
+          if not assets:
+              raise SystemExit('Service worker precache list was not found')
+          for ref in re.findall(r'"([^\"]+)"', assets.group(1)):
+              target = (root / ref).resolve()
+              if not target.exists():
+                  raise SystemExit(f'Missing service-worker asset: {ref}')
+          print('PWA manifest, HTML references and service-worker cache entries are valid.')
+          PY
+      - name: Package PWA
+        run: |
+          mkdir -p dist
+          zip -qr dist/SPIREX_Free_App.zip SPIREX_Free_App
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SPIREX-Free-PWA
+          path: dist/SPIREX_Free_App.zip
+          if-no-files-found: error
+          retention-days: 30
