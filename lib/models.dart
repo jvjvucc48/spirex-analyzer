@@ -274,6 +274,111 @@ class NewsItem {
       };
 }
 
+/// A trade the agent is watching. Checked every 5 minutes; status moves
+/// watching → triggered → completed when entry/stop/targets are hit.
+class WatchedTrade {
+  const WatchedTrade({
+    required this.id,
+    required this.symbol,
+    required this.timeframe,
+    required this.createdAt,
+    required this.status,
+    this.entryLow,
+    this.entryHigh,
+    this.stopLoss,
+    this.target1,
+    this.target2,
+    this.decision,
+    this.message,
+  });
+
+  final String id;
+  final String symbol;
+  final String timeframe;
+  final DateTime createdAt;
+  final String status; // watching | triggered | completed
+  final double? entryLow;
+  final double? entryHigh;
+  final double? stopLoss;
+  final double? target1;
+  final double? target2;
+  final String? decision;
+  final String? message;
+
+  WatchedTrade copyWith({
+    String? status,
+    String? message,
+  }) =>
+      WatchedTrade(
+        id: id,
+        symbol: symbol,
+        timeframe: timeframe,
+        createdAt: createdAt,
+        status: status ?? this.status,
+        entryLow: entryLow,
+        entryHigh: entryHigh,
+        stopLoss: stopLoss,
+        target1: target1,
+        target2: target2,
+        decision: decision,
+        message: message ?? this.message,
+      );
+
+  factory WatchedTrade.fromJson(Map<String, dynamic> json) => WatchedTrade(
+        id: _string(json['id']),
+        symbol: _string(json['symbol']),
+        timeframe: _string(json['timeframe']),
+        createdAt: _dateTime(json['createdAt'] ?? json['created_at']),
+        status: json['status']?.toString().isNotEmpty == true
+            ? json['status'].toString()
+            : 'watching',
+        entryLow: _optionalNumber(json['entryLow'] ?? json['entry_low']),
+        entryHigh: _optionalNumber(json['entryHigh'] ?? json['entry_high']),
+        stopLoss: _optionalNumber(json['stopLoss'] ?? json['stop_loss']),
+        target1: _optionalNumber(json['target1']),
+        target2: _optionalNumber(json['target2']),
+        decision: json['decision'] as String?,
+        message: json['message'] as String?,
+      );
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'id': id,
+        'symbol': symbol,
+        'timeframe': timeframe,
+        'createdAt': createdAt.toUtc().toIso8601String(),
+        'status': status,
+        if (entryLow != null) 'entryLow': entryLow,
+        if (entryHigh != null) 'entryHigh': entryHigh,
+        if (stopLoss != null) 'stopLoss': stopLoss,
+        if (target1 != null) 'target1': target1,
+        if (target2 != null) 'target2': target2,
+        if (decision != null) 'decision': decision,
+        if (message != null) 'message': message,
+      };
+}
+
+/// Aggregated statistics for one named Playbook pattern.
+class PlaybookStat {
+  const PlaybookStat({
+    required this.name,
+    required this.winRate,
+    required this.timesUsed,
+    required this.avgRiskReward,
+  });
+
+  final String name;
+  final double winRate; // 0-100
+  final int timesUsed;
+  final double avgRiskReward;
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'name': name,
+        'winRate': winRate,
+        'timesUsed': timesUsed,
+        'avgRiskReward': avgRiskReward,
+      };
+}
+
 String _string(Object? value) => value?.toString() ?? '';
 
 double _number(Object? value) {
@@ -343,5 +448,7 @@ String encodeModelJson(Object model) {
   if (model is TradePlan) return jsonEncode(model.toJson());
   if (model is AnalysisRecord) return jsonEncode(model.toJson());
   if (model is NewsItem) return jsonEncode(model.toJson());
+  if (model is WatchedTrade) return jsonEncode(model.toJson());
+  if (model is PlaybookStat) return jsonEncode(model.toJson());
   throw ArgumentError.value(model, 'model', 'Unsupported model type');
 }

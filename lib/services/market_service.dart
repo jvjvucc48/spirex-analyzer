@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import '../core/constants.dart';
 import '../models.dart';
 
 /// A normalized 24-hour ticker result returned by Binance.
@@ -54,6 +55,25 @@ class GoldPrice {
   final DateTime? updatedAt;
 }
 
+/// Normalized chart result from Yahoo Finance (forex and indices).
+class YahooChart {
+  const YahooChart({
+    required this.symbol,
+    required this.lastPrice,
+    required this.changePercent,
+    required this.high,
+    required this.low,
+    required this.candles,
+  });
+
+  final String symbol;
+  final double lastPrice;
+  final double changePercent;
+  final double high;
+  final double low;
+  final List<Candle> candles;
+}
+
 /// Minimal stable fields from CoinGecko market and trending responses.
 class CoinMarketAsset {
   const CoinMarketAsset({
@@ -73,6 +93,26 @@ class CoinMarketAsset {
   final double? currentPrice;
   final double? priceChangePercentage24h;
   final String? imageUrl;
+  final List<double> sparkline7d;
+
+  factory CoinMarketAsset.fromJson(Map<String, dynamic> json) =>
+      CoinMarketAsset(
+        id: json['id']?.toString() ?? '',
+        symbol: json['symbol']?.toString() ?? '',
+        name: json['name']?.toString() ?? '',
+        marketCapRank: _optionalInt(json['market_cap_rank']),
+        currentPrice: _optionalDouble(json['current_price']),
+        priceChangePercentage24h: _optionalDouble(
+          json['price_change_percentage_24h'] ??
+              json['price_change_percentage_24h_in_currency'],
+        ),
+        imageUrl: json['image']?.toString(),
+        sparkline7d: json['sparkline7d'] is List
+            ? (json['sparkline7d'] as List)
+                .map((value) => _parseDouble(value, 'sparkline'))
+                .toList(growable: false)
+            : const <double>[],
+      );
 }
 
 /// Public market-data HTTP client. It makes no authenticated requests and holds
@@ -85,6 +125,7 @@ class MarketService {
     this.alternativeMeBaseUrl = 'https://api.alternative.me',
     this.goldApiBaseUrl = 'https://api.gold-api.com',
     this.coinGeckoBaseUrl = 'https://api.coingecko.com/api/v3',
+    this.yahooBaseUrl = yahooFinanceBaseUrl,
   })  : _client = client ?? http.Client(),
         _ownsClient = client == null {
     if (timeout <= Duration.zero) throw ArgumentError.value(timeout, 'timeout');
@@ -97,21 +138,37 @@ class MarketService {
   final String alternativeMeBaseUrl;
   final String goldApiBaseUrl;
   final String coinGeckoBaseUrl;
+  final String yahooBaseUrl;
+
+  /// True when [symbol] is a Yahoo Finance instrument (forex/index).
+  static bool isYahooSymbol(String symbol) {
+    final normalized = symbol.trim().toUpperCase();
+    return normalized.endsWith('=X') || normalized.startsWith('^');
+  }
 
   Future<MarketTicker> fetchTicker(String symbol) async {
+    if (isYahooSymbol(symbol)) {
+      throw const MarketServiceException(
+          'استخدم fetchYahooChart لرموز الفوركس والمؤشرات.');
+    }
     final normalized = _normalizeSymbol(symbol);
     final json = await _getJson(
         _uri(binanceBaseUrl, '/api/v3/ticker/24hr', {'symbol': normalized}));
     return MarketTicker.fromJson(_asMap(json));
   }
 
-  /// Fetches a spot price for crypto pairs or the app's GOLD symbol. Gold is
-  /// quoted through gold-api; Binance ticker methods remain crypto-only.
+  /// Fetches a spot price for crypto pairs, Yahoo forex/indices symbols, or the
+  /// app's GOLD symbol. Gold is quoted through gold-api; Binance ticker methods
+  /// remain crypto-only.
   Future<double> fetchPrice(String symbol) async {
-    if (symbol.trim().toUpperCase() == 'GOLD') {
+    final normalized = symbol.trim().toUpperCase();
+    if (normalized == 'GOLD') {
       return (await fetchGoldPrice()).price;
     }
-    return (await fetchTicker(symbol)).lastPrice;
+    if (isYahooSymbol(normalized)) {
+      return (await fetchYahooChart(normalized)).lastPrice;
+    }
+    return (await fetchTicker(normalized)).lastPrice;
   }
 
   Future<List<Candle>> fetchKlines(
@@ -121,6 +178,12 @@ class MarketService {
     DateTime? startTime,
     DateTime? endTime,
   }) async {
+    final upper = symbol.trim().toUpperCase();
+    if (isYahooSymbol(upper)) {
+      final chart = await fetchYahooChart(upper,
+          interval: interval, range: _yahooRangeForLimit(limit));
+      return chart.candles;
+    }
     final normalized = _normalizeSymbol(symbol);
     final validInterval = _validateInterval(interval);
     if (limit < 1 || limit > 1000) {
@@ -149,6 +212,101 @@ class MarketService {
       }
       return Candle.fromBinanceKline(row);
     }).toList(growable: false);
+  }
+
+  /// Fetches an OHLCV chart for a forex pair or index from Yahoo Finance.
+  /// The real app uses `query1.finance.yahoo.com/v8/finance/chart` with a
+  /// browser User-Agent.
+  Future<YahooChart> fetchYahooChart(
+    String symbol, {
+    String interval = '1h',
+    String range = '7d',
+  }) async {
+    final normalized = symbol.trim().toUpperCase();
+    final yahooInterval = _yahooInterval(interval);
+    final json = await _getJsonWithHeaders(
+      Uri.parse('$yahooBaseUrl/$normalized'
+          '?interval=$yahooInterval&range=$range'),
+      headers: {
+        'Accept': 'application/json',
+        'User-Agent': 'Mozilla/5.0',
+      },
+    );
+    final root = _asMap(json);
+    final chart = root['chart'];
+    if (chart is! Map) {
+      throw const FormatException('Yahoo Finance response had no chart');
+    }
+    final result = _asMap(chart)['result'];
+    if (result is! List || result.isEmpty) {
+      throw const MarketServiceException(
+          'لا توجد بيانات لهذا الرمز',
+          statusCode: 404);
+    }
+    final item = _asMap(result.first);
+    final meta = _asMap(item['meta'] ?? const <String, dynamic>{});
+    final timestamps = item['timestamp'];
+    final indicators = _asMap(item['indicators'] ?? const <String, dynamic>{});
+    final quotes = indicators['quote'];
+    if (quotes is! List || quotes.isEmpty) {
+      throw const FormatException('Yahoo Finance response had no quotes');
+    }
+    final quote = _asMap(quotes.first);
+
+    final opens = _yahooNumbers(quote['open']);
+    final highs = _yahooNumbers(quote['high']);
+    final lows = _yahooNumbers(quote['low']);
+    final closes = _yahooNumbers(quote['close']);
+    final volumes = _yahooNumbers(quote['volume']);
+    final stamps = timestamps is List
+        ? timestamps.map((value) => _optionalInt(value)).toList()
+        : <int?>[];
+
+    final candles = <Candle>[];
+    final count = closes.length;
+    for (var i = 0; i < count; i++) {
+      final close = closes[i];
+      if (close == null) continue;
+      final open = i < opens.length ? opens[i] : close;
+      final high = i < highs.length ? highs[i] : close;
+      final low = i < lows.length ? lows[i] : close;
+      final volume = i < volumes.length ? volumes[i] ?? 0 : 0;
+      final stamp = i < stamps.length ? stamps[i] : null;
+      candles.add(Candle(
+        openTime: stamp == null
+            ? DateTime.fromMillisecondsSinceEpoch(i, isUtc: true)
+            : DateTime.fromMillisecondsSinceEpoch(stamp, isUtc: true),
+        open: open ?? close,
+        high: high ?? close,
+        low: low ?? close,
+        close: close,
+        volume: volume,
+      ));
+    }
+    if (candles.isEmpty) {
+      throw const MarketServiceException('لا توجد بيانات لهذا الرمز');
+    }
+
+    // Yahoo has no native 4h interval: aggregate 1h candles into 4h buckets.
+    final effective = interval == '4h'
+        ? _aggregateCandles(candles, 4)
+        : candles;
+
+    final previousClose = _optionalDouble(meta['chartPreviousClose']);
+    final last = effective.last.close;
+    final changePercent =
+        previousClose == null || previousClose == 0
+            ? 0.0
+            : (last - previousClose) / previousClose * 100;
+
+    return YahooChart(
+      symbol: normalized,
+      lastPrice: _optionalDouble(meta['regularMarketPrice']) ?? last,
+      changePercent: changePercent,
+      high: _optionalDouble(meta['regularMarketDayHigh']) ?? last,
+      low: _optionalDouble(meta['regularMarketDayLow']) ?? last,
+      candles: List<Candle>.unmodifiable(effective),
+    );
   }
 
   Future<FearGreedReading> fetchFearGreedIndex() async {
@@ -213,6 +371,7 @@ class MarketService {
     String currency = 'usd',
     int perPage = 20,
     int page = 1,
+    bool sparkline = false,
   }) async {
     if (perPage < 1 || perPage > 250 || page < 1) {
       throw ArgumentError('perPage must be 1–250 and page must be positive');
@@ -222,7 +381,7 @@ class MarketService {
       'order': 'market_cap_desc',
       'per_page': '$perPage',
       'page': '$page',
-      'sparkline': 'false',
+      'sparkline': sparkline ? 'true' : 'false',
       'price_change_percentage': '24h',
     }));
     if (json is! List) {
@@ -249,11 +408,15 @@ class MarketService {
     }).toList(growable: false);
   }
 
-  Future<Object?> _getJson(Uri uri) async {
+  Future<Object?> _getJson(Uri uri) =>
+      _getJsonWithHeaders(uri, headers: const {'Accept': 'application/json'});
+
+  Future<Object?> _getJsonWithHeaders(Uri uri,
+      {required Map<String, String> headers}) async {
     late http.Response response;
     try {
-      response = await _client.get(uri,
-          headers: const {'Accept': 'application/json'}).timeout(timeout);
+      response =
+          await _client.get(uri, headers: headers).timeout(timeout);
     } on TimeoutException {
       throw MarketServiceException(
           'Request timed out after ${timeout.inSeconds}s: ${uri.host}');
@@ -325,18 +488,64 @@ String _validateInterval(String interval) {
   return interval;
 }
 
-CoinMarketAsset _marketAsset(Map<String, dynamic> json) => CoinMarketAsset(
-      id: json['id']?.toString() ?? '',
-      symbol: json['symbol']?.toString() ?? '',
-      name: json['name']?.toString() ?? '',
-      marketCapRank: _optionalInt(json['market_cap_rank']),
-      currentPrice: _optionalDouble(json['current_price']),
-      priceChangePercentage24h: _optionalDouble(
-        json['price_change_percentage_24h'] ??
-            json['price_change_percentage_24h_in_currency'],
-      ),
-      imageUrl: json['image']?.toString(),
-    );
+CoinMarketAsset _marketAsset(Map<String, dynamic> json) {
+  final sparklineRaw = json['sparkline_in_7d'];
+  final prices = sparklineRaw is Map ? sparklineRaw['price'] : null;
+  return CoinMarketAsset(
+    id: json['id']?.toString() ?? '',
+    symbol: json['symbol']?.toString() ?? '',
+    name: json['name']?.toString() ?? '',
+    marketCapRank: _optionalInt(json['market_cap_rank']),
+    currentPrice: _optionalDouble(json['current_price']),
+    priceChangePercentage24h: _optionalDouble(
+      json['price_change_percentage_24h'] ??
+          json['price_change_percentage_24h_in_currency'],
+    ),
+    imageUrl: json['image']?.toString(),
+    sparkline7d: prices is List
+        ? prices.map((value) => _parseDouble(value, 'sparkline')).toList()
+        : const <double>[],
+  );
+}
+
+List<double?> _yahooNumbers(Object? value) => value is List
+    ? value.map((item) => _optionalDouble(item)).toList(growable: false)
+    : const <double?>[];
+
+/// Groups [bucket] consecutive candles into one OHLCV candle.
+List<Candle> _aggregateCandles(List<Candle> candles, int bucket) {
+  if (bucket < 2 || candles.length < bucket) return candles;
+  final output = <Candle>[];
+  for (var start = 0; start < candles.length; start += bucket) {
+    final end = start + bucket <= candles.length
+        ? start + bucket
+        : candles.length;
+    final slice = candles.sublist(start, end);
+    if (slice.isEmpty) continue;
+    output.add(Candle(
+      openTime: slice.first.openTime,
+      closeTime: slice.last.closeTime,
+      open: slice.first.open,
+      high: slice.map((candle) => candle.high).reduce((a, b) => a > b ? a : b),
+      low: slice.map((candle) => candle.low).reduce((a, b) => a < b ? a : b),
+      close: slice.last.close,
+      volume: slice.fold(0.0, (sum, candle) => sum + candle.volume),
+    ));
+  }
+  return output;
+}
+
+String _yahooInterval(String interval) {
+  const allowed = <String>{'1m', '5m', '15m', '30m', '1h', '1d', '1wk'};
+  if (allowed.contains(interval)) return interval;
+  return '1h';
+}
+
+String _yahooRangeForLimit(int limit) {
+  if (limit <= 100) return '7d';
+  if (limit <= 300) return '1mo';
+  return '6mo';
+}
 
 Map<String, dynamic> _asMap(Object? value) {
   if (value is Map<String, dynamic>) return value;

@@ -62,6 +62,17 @@ class StorageService {
     }
   }
 
+  /// Replaces the whole history (used when an outcome is marked win/loss).
+  Future<void> replaceAnalysisHistory(
+      List<Map<String, dynamic>> history) async {
+    try {
+      await (await _preferences).setString(_historyKey, jsonEncode(history));
+    } catch (error) {
+      throw StorageServiceException('Could not update analysis history.',
+          cause: error);
+    }
+  }
+
   Future<void> saveSettings(Map<String, dynamic> settings) async {
     try {
       await (await _preferences).setString(_settingsKey, jsonEncode(settings));
