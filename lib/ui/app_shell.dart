@@ -139,7 +139,7 @@ class _AppShellState extends State<AppShell> {
     return Directionality(
       textDirection: isEnglish ? TextDirection.ltr : TextDirection.rtl,
       child: Scaffold(
-        backgroundColor: AppColors.bgBase,
+        backgroundColor: AppColors.bgRoot,
         body: SafeArea(
           bottom: false,
           child: IndexedStack(index: _index, children: pages),
