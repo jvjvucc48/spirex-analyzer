@@ -4,6 +4,9 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'core/analysis/data_quality.dart';
+import 'core/analysis/diagnostics.dart';
+import 'core/analysis/trade_validator.dart';
 import 'core/colors.dart';
 import 'core/constants.dart';
 import 'core/fonts.dart';
@@ -18,6 +21,7 @@ import 'services/ta_service.dart';
 import 'services/tts_service.dart';
 import 'services/watch_service.dart';
 import 'ui/app_shell.dart';
+import 'ui/diagnostics_sheet.dart';
 import 'ui/screenshot_page.dart';
 import 'ui/theme.dart';
 
@@ -126,28 +130,39 @@ class _SpirexAppState extends State<SpirexApp> {
         _ => '1mo',
       };
 
-  /// Analyzes [symbol] on [timeframe] and stores the parsed plan in [_result].
+  void _showDiagnostics(AnalysisDiagnostics diagnostics, String message) {
+    final context = _navigatorKey.currentContext;
+    if (context == null) {
+      _notify(message);
+      return;
+    }
+    unawaited(showAnalysisDiagnostics(context,
+        diagnostics: diagnostics, message: message));
+  }
+
+  /// Phase 01 pipeline: symbol → data fetch → data quality → indicators →
+  /// AI (JSON) → numeric validation → result. Each failure carries its own code.
   Future<void> _analyze(String symbol, String timeframe, String mode) async {
+    final diagnostics = AnalysisDiagnostics()..begin();
     final proMode = mode == SpirexStrings.modePro;
+    final upper = symbol.trim().toUpperCase();
     try {
-      final upper = symbol.trim().toUpperCase();
+      final known = supportedSymbols.contains(upper) ||
+          supportedYahooSymbols.contains(upper);
+      if (!known) {
+        final error = AnalysisException(AnalysisErrorCode.noValidSetup,
+            stage: AnalysisStage.symbol, detail: upper);
+        diagnostics.fail(AnalysisStage.symbol, error.code, detail: upper);
+        throw error;
+      }
+      diagnostics.ok(AnalysisStage.symbol, detail: upper);
+
       if (upper == 'GOLD') {
-        final gold = await _market.fetchGoldPrice();
-        final snapshot = 'SYMBOL: GOLD (XAU/USD spot)\n'
-            'PRICE: ${gold.price} ${gold.currency}\n'
-            'TIMEFRAME: $timeframe\n'
-            'NOTE: only a spot quote is available; technical candles are unavailable for this symbol.\n'
-            'FEAR_GREED: unavailable';
-        await _finishAnalysis(
-          plan: await _ai.analyze(snapshot, proMode: proMode),
-          symbol: 'GOLD',
-          timeframe: timeframe,
-          price: gold.price,
-          change: null,
-          candles: const <Candle>[],
-          snapshot: snapshot,
-        );
-        return;
+        diagnostics.fail(AnalysisStage.dataQuality, AnalysisErrorCode.dataInvalid,
+            detail: 'الذهب متاح كسعر لحظي فقط — لا شموع');
+        throw const AnalysisException(AnalysisErrorCode.dataInvalid,
+            stage: AnalysisStage.dataQuality,
+            detail: 'Gold candles unavailable (spot only)');
       }
 
       List<Candle> candles;
@@ -173,10 +188,24 @@ class _SpirexAppState extends State<SpirexApp> {
         high24h = ticker.highPrice;
         low24h = ticker.lowPrice;
       }
-      if (candles.length < 30) {
-        _notify(SpirexStrings.noDataForSymbol);
-        return;
+      diagnostics.ok(AnalysisStage.dataFetch,
+          detail: '${candles.length} شمعة');
+
+      final quality = DataQualityChecker.check(
+        candles: candles,
+        timeframe: timeframe,
+        price: price,
+      );
+      if (!quality.valid) {
+        diagnostics.fail(AnalysisStage.dataQuality,
+            AnalysisErrorCode.dataInvalid,
+            detail: quality.issues.join(' · '));
+        throw AnalysisException(AnalysisErrorCode.dataInvalid,
+            stage: AnalysisStage.dataQuality,
+            detail: quality.issues.join(' · '));
       }
+      diagnostics.ok(AnalysisStage.dataQuality,
+          detail: 'الجودة ${quality.score}/100');
 
       double? fearValue;
       var fearLabel = '—';
@@ -204,14 +233,11 @@ class _SpirexAppState extends State<SpirexApp> {
         fearGreedIndex: fearValue,
       );
 
-      // Multi-timeframe context (1h / 4h / 1d) — the "≥ 2 of 3 timeframes" rule.
       final timeframeLines = <String>[];
       for (final tf in supportedTimeframes) {
         try {
-          final tfCandles = tf == timeframe
-              ? candles
-              : await _market.fetchKlines(upper, tf,
-                  limit: 120, );
+          final tfCandles =
+              tf == timeframe ? candles : await _market.fetchKlines(upper, tf, limit: 120);
           final closes =
               tfCandles.map((candle) => candle.close).toList(growable: false);
           final rsi = _ta.rsi(closes, 14);
@@ -229,7 +255,7 @@ class _SpirexAppState extends State<SpirexApp> {
               ' O=${candle.open} H=${candle.high} L=${candle.low} C=${candle.close} V=${candle.volume}')
           .join('\n');
 
-      final data = '''
+      final data = """
 SYMBOL: $upper
 TIMEFRAME: $timeframe
 MODE: ${proMode ? 'strong (PRO engine)' : 'normal'}
@@ -250,11 +276,45 @@ ${timeframeLines.join('\n')}
 CANDLE INTERVAL: $minutes minutes
 RECENT CANDLES (oldest → newest):
 $candleLines
-''';
+""";
+      diagnostics.ok(AnalysisStage.indicators,
+          detail: 'RSI ${snapshot.rsi?.toStringAsFixed(1) ?? 'n/a'} · ATR ${snapshot.atr?.toStringAsFixed(4) ?? 'n/a'}');
 
-      final plan = await _ai.analyze(data, proMode: proMode);
+      final ai = await _ai.analyzeStructured(data, proMode: proMode);
+      diagnostics.ok(AnalysisStage.aiRequest,
+          detail: ai.jsonUsed ? 'JSON' : 'markdown');
+
+      final validation = TradeValidator.validate(
+        plan: ai.plan,
+        price: price,
+        atr: snapshot.atr,
+        riskPreset: _riskPreset,
+      );
+      if (validation.valid) {
+        diagnostics.ok(AnalysisStage.validation,
+            detail: validation.computedRr == null
+                ? 'WAIT'
+                : 'R:R 1:${validation.computedRr!.toStringAsFixed(2)}');
+      } else {
+        diagnostics.fail(AnalysisStage.validation,
+            AnalysisErrorCode.tradeValidationFailed,
+            detail: validation.violations.join(' · '));
+      }
+      diagnostics.ok(AnalysisStage.done);
+
+      final merged = <String, dynamic>{
+        ...ai.plan,
+        ...validation.plan,
+        'rawMarkdown': ai.raw,
+        'riskReward': ai.plan['riskReward'] ??
+            (validation.computedRr == null
+                ? null
+                : '1:${validation.computedRr!.toStringAsFixed(2)}'),
+        'validation': validation.toJson(),
+        'diagnostics': diagnostics.toJson(),
+      };
       await _finishAnalysis(
-        plan: plan,
+        plan: merged,
         symbol: upper,
         timeframe: timeframe,
         price: price,
@@ -262,14 +322,20 @@ $candleLines
         candles: candles,
         snapshot: data,
       );
-    } on AiServiceException catch (error) {
-      _notify(error.message);
+    } on AnalysisException catch (error) {
+      if (!diagnostics.failed) {
+        diagnostics.fail(error.stage, error.code, detail: error.detail);
+      }
+      _showDiagnostics(diagnostics, error.userMessage);
     } on MarketServiceException catch (error) {
-      _notify(error.statusCode == 404
-          ? SpirexStrings.noDataForSymbol
-          : SpirexStrings.connectionFailed);
-    } catch (_) {
-      _notify(SpirexStrings.connectionFailed);
+      diagnostics.fail(AnalysisStage.dataFetch,
+          AnalysisErrorCode.dataFetchFailed, detail: error.message);
+      _showDiagnostics(
+          diagnostics, AnalysisErrorCode.dataFetchFailed.message);
+    } catch (error) {
+      diagnostics.fail(AnalysisStage.done, AnalysisErrorCode.unknown,
+          detail: '$error');
+      _showDiagnostics(diagnostics, AnalysisErrorCode.unknown.message);
     }
   }
 
@@ -312,6 +378,7 @@ $candleLines
       'confidence': plan['confidence'],
       'summary': plan['conclusion'] ?? plan['quickRead'],
       'rawMarkdown': plan['rawMarkdown'],
+      'validation': plan['validation'],
       'createdAt': createdAt,
       'savedAt': DateTime.now().toUtc().toIso8601String(),
     };
@@ -340,12 +407,13 @@ $candleLines
 
   Future<Map<String, dynamic>> _analyzeChartImage(Uint8List bytes) async {
     final dataUrl = 'data:image/jpeg;base64,${base64Encode(bytes)}';
-    final plan = await _ai.analyzeChartImage(
+    final ai = await _ai.analyzeChartImage(
       instruction: SpirexStrings.chartPrompt,
       base64DataUrl: dataUrl,
     );
     return <String, dynamic>{
-      ...plan,
+      ...ai.plan,
+      'rawMarkdown': ai.raw,
       'symbol': 'CHART',
       'timeframe': '—',
       'createdAt': DateTime.now().toUtc().toIso8601String(),
@@ -354,10 +422,11 @@ $candleLines
 
   Future<Map<String, dynamic>> _analyzeChartDescription(
       String description) async {
-    final plan = await _ai.analyze(
+    final ai = await _ai.analyzeStructured(
         'CHART SCREENSHOT DESCRIPTION (text only, no image):\n$description');
     return <String, dynamic>{
-      ...plan,
+      ...ai.plan,
+      'rawMarkdown': ai.raw,
       'symbol': 'CHART',
       'timeframe': '—',
       'createdAt': DateTime.now().toUtc().toIso8601String(),

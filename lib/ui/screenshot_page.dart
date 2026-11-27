@@ -5,8 +5,8 @@ import 'package:image_picker/image_picker.dart';
 
 import '../core/colors.dart';
 import '../core/fonts.dart';
+import '../core/analysis/diagnostics.dart';
 import '../core/strings.dart';
-import '../services/ai_service.dart';
 import 'widgets.dart';
 
 /// Screenshot analysis (NEW): pick a TradingView / MT5 chart screenshot, send it
@@ -74,11 +74,12 @@ class _ScreenshotPageState extends State<ScreenshotPage> {
     try {
       final result = await widget.analyzeImage(bytes);
       if (mounted) setState(() => _result = result);
-    } on AiServiceException catch (error) {
+    } on AnalysisException catch (error) {
       if (mounted) {
         setState(() {
-          _error = error.message;
-          _imageRejected = error.imageRejected;
+          _error = error.userMessage;
+          _imageRejected = error.code == AnalysisErrorCode.aiRequestFailed ||
+              error.code == AnalysisErrorCode.aiSchemaInvalid;
         });
       }
     } catch (_) {

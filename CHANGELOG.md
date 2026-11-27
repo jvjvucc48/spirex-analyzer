@@ -1,5 +1,38 @@
 # Changelog
 
+## 2.0.0 — Phase 01 (branch v2)
+
+Analysis pipeline with independent diagnostics and arithmetic validation.
+
+### Added
+- `lib/core/analysis/diagnostics.dart` — stage timeline + error codes:
+  `DATA_FETCH_FAILED`, `DATA_INVALID`, `AI_REQUEST_FAILED`, `AI_TIMEOUT`,
+  `AI_RATE_LIMIT`, `AI_EMPTY_RESPONSE`, `AI_SCHEMA_INVALID`,
+  `TRADE_VALIDATION_FAILED`, `NO_VALID_SETUP`, `NETWORK`, `UNKNOWN`.
+- `lib/core/analysis/data_quality.dart` — candle gate: count, ordering,
+  duplicates, gaps, OHLC consistency, freshness, volume, price drift.
+- `lib/core/analysis/trade_validator.dart` — arithmetic gate: stop side and
+  distance (ATR×1.5 / 0.5% floor / 2% ceiling, 0.5% expert), TP ordering,
+  entry distance from price, computed R:R ≥ 1:2. Failures downgrade the plan to
+  WAIT with explicit reasons.
+- `lib/core/analysis/ai_schema.dart` — strict JSON contract + parser with
+  markdown fallback.
+- `lib/ui/diagnostics_sheet.dart` — bottom sheet showing every stage, code and
+  detail; replaces the generic failure snackbar.
+
+### Changed
+- `ai_service.dart` now requests one JSON object, maps failures to the codes
+  above, and keeps the markdown parser as a compatibility fallback.
+- `main.dart` `_analyze` runs the staged pipeline: symbol → fetch → quality →
+  indicators → AI → validation → result. Gold is rejected with `DATA_INVALID`
+  until real gold candles exist (Phase 03).
+- Version bumped to 2.0.0+10 on `v2`; the `v1.1.0` tag remains the rollback
+  baseline.
+
+### Notes
+- Backend Edge Function sources are still not in the repository; the client keeps
+  calling `spirex-ai` and reports its failures precisely.
+
 ## 1.1.0 — 2026-11-27
 
 UI + trade logic overhaul, matching the design tokens and internal prompt
