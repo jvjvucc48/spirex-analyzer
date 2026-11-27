@@ -1,5 +1,31 @@
 # Changelog
 
+## 2.0.0 — Phase 02 (branch v2)
+
+Layered architecture: main.dart no longer owns the analysis pipeline.
+
+### Added
+- `lib/domain/interfaces/market_data_source.dart` — unified `MarketQuote` +
+  `MarketDataSource` contract.
+- `lib/data/providers/` — `BinanceSpotSource`, `YahooSource`, `GoldSource`.
+- `lib/data/repositories/market_data_repository.dart` — source selection by
+  symbol + 20-second quote cache.
+- `lib/engines/indicators/indicator_engine.dart` — computes the snapshot and
+  builds the evidence block (all numbers local).
+- `lib/engines/multi_timeframe/mtf_engine.dart` — 15m/1h/4h/1d trends + RSI and
+  an explicit alignment verdict (`bullish` / `bearish` / `mixed`).
+- `lib/app/analysis/analysis_service.dart` — the whole staged pipeline
+  (symbol → fetch → quality → indicators → MTF → AI → validator) returning an
+  `AnalysisOutcome`.
+- Tests: `trade_validator_test`, `data_quality_test`, `ai_schema_test`; CI now
+  runs `flutter test` before building.
+
+### Changed
+- `main.dart` delegates analysis to `AnalysisService` and only handles
+  persistence/UI; removed the duplicated Yahoo/gold branching and timeframe
+  helpers.
+- The evidence block now carries `MULTI-TIMEFRAME` + `ALIGNMENT`.
+
 ## 2.0.0 — Phase 01 (branch v2)
 
 Analysis pipeline with independent diagnostics and arithmetic validation.

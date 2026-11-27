@@ -128,7 +128,10 @@ class AiSchema {
   }
 
   static String _trim(double value) {
-    final text = value.toStringAsFixed(2);
-    return text.endsWith('.00') ? text.substring(0, text.length - 3) : text;
+    var text = value.toStringAsFixed(2);
+    while (text.contains('.') && (text.endsWith('0') || text.endsWith('.'))) {
+      text = text.substring(0, text.length - 1);
+    }
+    return text;
   }
 }

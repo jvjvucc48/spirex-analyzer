@@ -4,9 +4,8 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import 'core/analysis/data_quality.dart';
+import 'app/analysis/analysis_service.dart';
 import 'core/analysis/diagnostics.dart';
-import 'core/analysis/trade_validator.dart';
 import 'core/colors.dart';
 import 'core/constants.dart';
 import 'core/fonts.dart';
@@ -17,7 +16,6 @@ import 'services/market_service.dart';
 import 'services/news_service.dart';
 import 'services/notification_service.dart';
 import 'services/storage_service.dart';
-import 'services/ta_service.dart';
 import 'services/tts_service.dart';
 import 'services/watch_service.dart';
 import 'ui/app_shell.dart';
@@ -42,12 +40,15 @@ class _SpirexAppState extends State<SpirexApp> {
   final _market = MarketService();
   final _ai = AiService();
   final _news = NewsService();
-  final _ta = const TaService();
   final _tts = TtsService();
   final _notifications = NotificationService();
   late final WatchService _watch = WatchService(
     market: _market,
     notifications: _notifications,
+  );
+  late final AnalysisService _analysisService = AnalysisService(
+    market: _market,
+    ai: _ai,
   );
 
   final _messengerKey = GlobalKey<ScaffoldMessengerState>();
@@ -124,12 +125,6 @@ class _SpirexAppState extends State<SpirexApp> {
     }
   }
 
-  String _yahooRange(String timeframe) => switch (timeframe) {
-        '1d' => '1y',
-        '4h' => '3mo',
-        _ => '1mo',
-      };
-
   void _showDiagnostics(AnalysisDiagnostics diagnostics, String message) {
     final context = _navigatorKey.currentContext;
     if (context == null) {
@@ -140,203 +135,26 @@ class _SpirexAppState extends State<SpirexApp> {
         diagnostics: diagnostics, message: message));
   }
 
-  /// Phase 01 pipeline: symbol → data fetch → data quality → indicators →
-  /// AI (JSON) → numeric validation → result. Each failure carries its own code.
   Future<void> _analyze(String symbol, String timeframe, String mode) async {
-    final diagnostics = AnalysisDiagnostics()..begin();
-    final proMode = mode == SpirexStrings.modePro;
-    final upper = symbol.trim().toUpperCase();
-    try {
-      final known = supportedSymbols.contains(upper) ||
-          supportedYahooSymbols.contains(upper);
-      if (!known) {
-        final error = AnalysisException(AnalysisErrorCode.noValidSetup,
-            stage: AnalysisStage.symbol, detail: upper);
-        diagnostics.fail(AnalysisStage.symbol, error.code, detail: upper);
-        throw error;
-      }
-      diagnostics.ok(AnalysisStage.symbol, detail: upper);
-
-      if (upper == 'GOLD') {
-        diagnostics.fail(AnalysisStage.dataQuality, AnalysisErrorCode.dataInvalid,
-            detail: 'الذهب متاح كسعر لحظي فقط — لا شموع');
-        throw const AnalysisException(AnalysisErrorCode.dataInvalid,
-            stage: AnalysisStage.dataQuality,
-            detail: 'Gold candles unavailable (spot only)');
-      }
-
-      List<Candle> candles;
-      double price;
-      double change;
-      double? volume24h;
-      double high24h;
-      double low24h;
-      if (MarketService.isYahooSymbol(upper)) {
-        final chart = await _market.fetchYahooChart(upper,
-            interval: timeframe, range: _yahooRange(timeframe));
-        candles = chart.candles;
-        price = chart.lastPrice;
-        change = chart.changePercent;
-        high24h = chart.high;
-        low24h = chart.low;
-      } else {
-        candles = await _market.fetchKlines(upper, timeframe, limit: 200);
-        final ticker = await _market.fetchTicker(upper);
-        price = ticker.lastPrice;
-        change = ticker.priceChangePercent;
-        volume24h = ticker.quoteVolume;
-        high24h = ticker.highPrice;
-        low24h = ticker.lowPrice;
-      }
-      diagnostics.ok(AnalysisStage.dataFetch,
-          detail: '${candles.length} شمعة');
-
-      final quality = DataQualityChecker.check(
-        candles: candles,
-        timeframe: timeframe,
-        price: price,
-      );
-      if (!quality.valid) {
-        diagnostics.fail(AnalysisStage.dataQuality,
-            AnalysisErrorCode.dataInvalid,
-            detail: quality.issues.join(' · '));
-        throw AnalysisException(AnalysisErrorCode.dataInvalid,
-            stage: AnalysisStage.dataQuality,
-            detail: quality.issues.join(' · '));
-      }
-      diagnostics.ok(AnalysisStage.dataQuality,
-          detail: 'الجودة ${quality.score}/100');
-
-      double? fearValue;
-      var fearLabel = '—';
-      try {
-        final fear = await _market.fetchFearGreedIndex();
-        fearValue = fear.value.toDouble();
-        fearLabel = '${fear.value}/100 (${fear.classification})';
-      } catch (_) {
-        // Fear & Greed is optional context.
-      }
-
-      final minutes = _timeframeMinutes(timeframe);
-      final snapshotCandles = candles.length > 120
-          ? candles.sublist(candles.length - 120)
-          : candles;
-      final snapshot = _ta.createSnapshot(
-        symbol: upper,
-        timeframe: timeframe,
-        candles: snapshotCandles,
-        ticker: MarketTickerValues(
-          lastPrice: price,
-          change24h: change,
-          volume24h: volume24h,
-        ),
-        fearGreedIndex: fearValue,
-      );
-
-      final timeframeLines = <String>[];
-      for (final tf in supportedTimeframes) {
-        try {
-          final tfCandles =
-              tf == timeframe ? candles : await _market.fetchKlines(upper, tf, limit: 120);
-          final closes =
-              tfCandles.map((candle) => candle.close).toList(growable: false);
-          final rsi = _ta.rsi(closes, 14);
-          final trend = _ta.trend(closes);
-          timeframeLines.add(
-              ' $tf: trend=$trend RSI=${rsi == null ? 'n/a' : rsi.toStringAsFixed(1)}');
-        } catch (_) {
-          timeframeLines.add(' $tf: unavailable');
-        }
-      }
-
-      final recent = candles.sublist(candles.length - 6);
-      final candleLines = recent
-          .map((candle) =>
-              ' O=${candle.open} H=${candle.high} L=${candle.low} C=${candle.close} V=${candle.volume}')
-          .join('\n');
-
-      final data = """
-SYMBOL: $upper
-TIMEFRAME: $timeframe
-MODE: ${proMode ? 'strong (PRO engine)' : 'normal'}
-PRICE: $price
-24H CHANGE: ${change.toStringAsFixed(2)}%
-24H HIGH / LOW: $high24h / $low24h
-VOLUME 24H: ${volume24h?.toStringAsFixed(2) ?? 'n/a'}
-RSI(14): ${snapshot.rsi?.toStringAsFixed(2) ?? 'n/a'}
-EMA: ${snapshot.ema.entries.map((entry) => 'EMA${entry.key}=${entry.value.toStringAsFixed(4)}').join(', ')}
-MACD: line=${snapshot.macd['macd']?.toStringAsFixed(4) ?? 'n/a'} signal=${snapshot.macd['signal']?.toStringAsFixed(4) ?? 'n/a'} hist=${snapshot.macd['histogram']?.toStringAsFixed(4) ?? 'n/a'}
-BOLLINGER: upper=${snapshot.bollinger['upper']?.toStringAsFixed(2) ?? 'n/a'} middle=${snapshot.bollinger['middle']?.toStringAsFixed(2) ?? 'n/a'} lower=${snapshot.bollinger['lower']?.toStringAsFixed(2) ?? 'n/a'}
-ATR(14): ${snapshot.atr?.toStringAsFixed(4) ?? 'n/a'}
-TREND: ${snapshot.trend ?? 'n/a'}
-PIVOT LEVELS: ${snapshot.pivotLevels.map((level) => level.toStringAsFixed(2)).join(', ')}
-FEAR_GREED: $fearLabel
-MULTI-TIMEFRAME:
-${timeframeLines.join('\n')}
-CANDLE INTERVAL: $minutes minutes
-RECENT CANDLES (oldest → newest):
-$candleLines
-""";
-      diagnostics.ok(AnalysisStage.indicators,
-          detail: 'RSI ${snapshot.rsi?.toStringAsFixed(1) ?? 'n/a'} · ATR ${snapshot.atr?.toStringAsFixed(4) ?? 'n/a'}');
-
-      final ai = await _ai.analyzeStructured(data, proMode: proMode);
-      diagnostics.ok(AnalysisStage.aiRequest,
-          detail: ai.jsonUsed ? 'JSON' : 'markdown');
-
-      final validation = TradeValidator.validate(
-        plan: ai.plan,
-        price: price,
-        atr: snapshot.atr,
-        riskPreset: _riskPreset,
-      );
-      if (validation.valid) {
-        diagnostics.ok(AnalysisStage.validation,
-            detail: validation.computedRr == null
-                ? 'WAIT'
-                : 'R:R 1:${validation.computedRr!.toStringAsFixed(2)}');
-      } else {
-        diagnostics.fail(AnalysisStage.validation,
-            AnalysisErrorCode.tradeValidationFailed,
-            detail: validation.violations.join(' · '));
-      }
-      diagnostics.ok(AnalysisStage.done);
-
-      final merged = <String, dynamic>{
-        ...ai.plan,
-        ...validation.plan,
-        'rawMarkdown': ai.raw,
-        'riskReward': ai.plan['riskReward'] ??
-            (validation.computedRr == null
-                ? null
-                : '1:${validation.computedRr!.toStringAsFixed(2)}'),
-        'validation': validation.toJson(),
-        'diagnostics': diagnostics.toJson(),
-      };
-      await _finishAnalysis(
-        plan: merged,
-        symbol: upper,
-        timeframe: timeframe,
-        price: price,
-        change: change,
-        candles: candles,
-        snapshot: data,
-      );
-    } on AnalysisException catch (error) {
-      if (!diagnostics.failed) {
-        diagnostics.fail(error.stage, error.code, detail: error.detail);
-      }
-      _showDiagnostics(diagnostics, error.userMessage);
-    } on MarketServiceException catch (error) {
-      diagnostics.fail(AnalysisStage.dataFetch,
-          AnalysisErrorCode.dataFetchFailed, detail: error.message);
-      _showDiagnostics(
-          diagnostics, AnalysisErrorCode.dataFetchFailed.message);
-    } catch (error) {
-      diagnostics.fail(AnalysisStage.done, AnalysisErrorCode.unknown,
-          detail: '$error');
-      _showDiagnostics(diagnostics, AnalysisErrorCode.unknown.message);
+    final outcome = await _analysisService.run(
+      symbol: symbol,
+      timeframe: timeframe,
+      mode: mode,
+      riskPreset: _riskPreset,
+    );
+    if (!outcome.ok) {
+      _showDiagnostics(outcome.diagnostics, outcome.message);
+      return;
     }
+    await _finishAnalysis(
+      plan: outcome.plan ?? const <String, dynamic>{},
+      symbol: outcome.symbol,
+      timeframe: outcome.timeframe,
+      price: outcome.price ?? 0,
+      change: outcome.change,
+      candles: outcome.candles,
+      snapshot: outcome.snapshot ?? '',
+    );
   }
 
   Future<void> _finishAnalysis({
@@ -392,17 +210,6 @@ $candleLines
     }
     if (!mounted) return;
     setState(() => _result = merged);
-  }
-
-  int _timeframeMinutes(String timeframe) {
-    final match = RegExp(r'^(\d+)([mhd])$').firstMatch(timeframe);
-    if (match == null) return 60;
-    final value = int.parse(match.group(1)!);
-    return switch (match.group(2)) {
-      'm' => value,
-      'h' => value * 60,
-      _ => value * 1440,
-    };
   }
 
   Future<Map<String, dynamic>> _analyzeChartImage(Uint8List bytes) async {
