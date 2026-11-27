@@ -59,7 +59,6 @@ class DataQualityChecker {
 
     final interval = timeframeToDuration(timeframe);
     Duration? freshness;
-    var outOfOrder = 0;
     var duplicates = 0;
     var gaps = 0;
     var badOhlc = 0;
