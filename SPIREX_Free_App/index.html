@@ -7,6 +7,23 @@
   <meta name="description" content="SPIREX — منصة مجانية كاملة لتحليل الأسواق: كريبتو، ذهب، فوركس ومؤشرات">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <script>
+    if (window.SpirexAndroid) {
+      const NativeNotification = function(title, options = {}) {
+        window.SpirexAndroid.showNotification(String(title || ""), String(options.body || ""));
+      };
+      NativeNotification.permission = "default";
+      NativeNotification.requestPermission = () => new Promise((resolve) => {
+        window.__spirexNotificationResult = (permission) => {
+          NativeNotification.permission = permission;
+          resolve(permission);
+          delete window.__spirexNotificationResult;
+        };
+        window.SpirexAndroid.requestNotifications();
+      });
+      window.Notification = NativeNotification;
+    }
+  </script>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="style.css">

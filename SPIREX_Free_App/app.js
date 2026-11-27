@@ -584,10 +584,16 @@
       journal: store.get("spirex_journal", []), alerts: store.get("spirex_alerts", []),
       counts: store.get("spirex_counts", {}), settings,
     };
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+    const content = JSON.stringify(data, null, 2);
+    const filename = "spirex-backup-" + new Date().toISOString().slice(0, 10) + ".json";
+    if (window.SpirexAndroid && typeof window.SpirexAndroid.saveBackup === "function") {
+      window.SpirexAndroid.saveBackup(filename, content);
+      return;
+    }
+    const blob = new Blob([content], { type: "application/json" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = "spirex-backup-" + new Date().toISOString().slice(0, 10) + ".json";
+    a.download = filename;
     a.click(); URL.revokeObjectURL(a.href);
   };
   $("importInput").addEventListener("change", (e) => {

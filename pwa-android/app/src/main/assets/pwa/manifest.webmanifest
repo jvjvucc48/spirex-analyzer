@@ -1,0 +1,25 @@
+{
+  "name": "SPIREX — تحليل الأسواق مجاناً",
+  "short_name": "SPIREX",
+  "description": "منصة مجانية كاملة لتحليل الأسواق: كريبتو، ذهب، فوركس ومؤشرات — بدون اشتراكات أو باقات",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#030F0A",
+  "theme_color": "#030F0A",
+  "icons": [
+    {
+      "src": "icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ]
+}

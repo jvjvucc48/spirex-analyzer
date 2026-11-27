@@ -1,0 +1,356 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#030F0A">
+  <meta name="description" content="SPIREX — منصة مجانية كاملة لتحليل الأسواق: كريبتو، ذهب، فوركس ومؤشرات">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <script>
+    if (window.SpirexAndroid) {
+      const NativeNotification = function(title, options = {}) {
+        window.SpirexAndroid.showNotification(String(title || ""), String(options.body || ""));
+      };
+      NativeNotification.permission = "default";
+      NativeNotification.requestPermission = () => new Promise((resolve) => {
+        window.__spirexNotificationResult = (permission) => {
+          NativeNotification.permission = permission;
+          resolve(permission);
+          delete window.__spirexNotificationResult;
+        };
+        window.SpirexAndroid.requestNotifications();
+      });
+      window.Notification = NativeNotification;
+    }
+  </script>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <title>SPIREX — تحليل الأسواق مجاناً</title>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark">S</div>
+        <div><strong>SPIREX</strong><small>MARKET INTELLIGENCE · مجاني</small></div>
+      </div>
+      <div class="top-actions">
+        <span class="live-dot" id="connectionState">جارٍ الاتصال...</span>
+        <span class="streak-badge" id="streakBadge" title="سلسلة الصفقات الرابحة">🔥 0</span>
+        <button class="icon-btn" id="refreshBtn" aria-label="تحديث">↻</button>
+      </div>
+    </header>
+
+    <main>
+      <!-- ================== الرئيسية ================== -->
+      <section class="tab" id="tab-home">
+        <div class="welcome-row">
+          <div><p class="eyebrow">لوحة مراقبة الأسواق</p><h1>تحليل السوق <span>بذكاء</span></h1></div>
+        </div>
+
+        <div class="agent-card">
+          <div class="agent-head">
+            <span class="agent-orb"></span>
+            <div><b id="agentStatus">الوكيل يقرأ الأسواق...</b><small id="lastReadTime">لم يُقرأ بعد</small></div>
+            <div class="agent-side"><span id="watchCount">0 أصول</span><small id="watchCountDown">فحص كل 5 دقائق</small></div>
+          </div>
+        </div>
+
+        <div class="market-strip">
+          <article class="mini-market"><span>BTC / USDT</span><b id="btcPrice">—</b><small id="btcChange">تحميل...</small></article>
+          <article class="mini-market"><span>ETH / USDT</span><b id="ethPrice">—</b><small id="ethChange">تحميل...</small></article>
+          <article class="mini-market"><span>الذهب XAU/USD</span><b id="goldPrice">—</b><small id="goldChange">spot لحظي</small></article>
+          <article class="mini-market fng-tile"><span>Fear & Greed</span><b id="fearValue">—</b><small id="fearLabel">المعنويات</small><i id="fearBar"></i></article>
+        </div>
+
+        <div class="stats-row">
+          <div class="stat-card"><b id="statStreak">0</b><small>سلسلة الأرباح الحالية</small></div>
+          <div class="stat-card"><b id="statWinrate">—</b><small>نسبة نجاح دفترك</small></div>
+          <div class="stat-card"><b id="statAnalyses">0</b><small>تحليل مكتمل</small></div>
+          <div class="stat-card"><b id="statAlerts">0</b><small>تنبيه مراقبة</small></div>
+        </div>
+
+        <section class="panel">
+          <div class="panel-head"><div><p class="eyebrow">متابعة محلية</p><h2>قائمة المراقبة</h2></div><span class="subtle">فحص كل 5 دقائق</span></div>
+          <div id="watchList" class="watch-list"><span class="empty-state">لا توجد أصول محفوظة بعد — أضفها من صفحة التحليل</span></div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head"><div><p class="eyebrow">آخر التنبيهات</p><h2>نشاط الوكيل</h2></div><button class="text-btn" id="goAnalysisBtn">فتح التحليل ←</button></div>
+          <div id="homeAlertsList" class="alerts-list"><span class="empty-state">لا توجد تنبيهات بعد</span></div>
+        </section>
+
+        <p class="disclaimer">تنبيه: النتائج تعليمية واحتمالية وليست توصية مالية. لا توجد إشارة مضمونة، ولا ينفّذ التطبيق أي صفقات.</p>
+      </section>
+
+      <!-- ================== التحليل ================== -->
+      <section class="tab" id="tab-analysis" hidden>
+        <div class="market-tabs" id="marketTabs">
+          <button class="market-tab active" data-market="crypto">كريبتو</button>
+          <button class="market-tab" data-market="gold">ذهب</button>
+          <button class="market-tab" data-market="forex">فوركس</button>
+          <button class="market-tab" data-market="index">مؤشرات</button>
+        </div>
+
+        <section class="panel main-panel">
+          <div class="panel-head">
+            <div><p class="eyebrow">المحلل الفني متعدد الأطر</p><h2>تحليل أصل مالي</h2></div>
+            <span class="free-tag">مجاني بلا حدود</span>
+          </div>
+          <div class="controls">
+            <label>الأصل<select id="symbolSelect"></select></label>
+            <label>الإطار الزمني
+              <select id="intervalSelect">
+                <option value="15m">15 دقيقة</option><option value="1h" selected>1 ساعة</option>
+                <option value="4h">4 ساعات</option><option value="1d">يومي</option>
+              </select>
+            </label>
+            <button class="primary-btn" id="analyzeBtn">حلّل الآن <span>✦</span></button>
+          </div>
+
+          <div class="confluence-row" id="confluenceRow" hidden>
+            <span class="confluence-badge" id="confluenceBadge">—</span><span id="confluenceText">تأكيد الأطر الزمنية</span>
+          </div>
+
+          <div class="asset-heading">
+            <div><h3 id="assetName">Bitcoin</h3><small id="assetSymbol">BTC / USDT</small></div>
+            <div class="price-block"><strong id="assetPrice">—</strong><small id="assetChange">—</small></div>
+          </div>
+
+          <div class="chart-wrap">
+            <div class="chart-meta"><span>حركة السعر · شموع + EMA20 + مستويات</span><span id="chartStatus">بانتظار البيانات</span></div>
+            <canvas id="priceChart" height="260"></canvas>
+            <div class="chart-legend">
+              <span><i style="background:#c99a10"></i>EMA20</span>
+              <span><i style="background:#00e692"></i>دعم</span>
+              <span><i style="background:#ff647c"></i>مقاومة</span>
+              <span><i style="background:rgba(0,230,146,.35)"></i>حجم</span>
+            </div>
+          </div>
+
+          <div class="signal-card" id="signalCard">
+            <div class="signal-top"><span class="eyebrow">نتيجة التحليل</span><span class="grade" id="gradeBadge">—</span></div>
+            <div class="signal-main"><strong id="signalText">WAIT</strong><span id="signalReason">ابدأ التحليل لجلب البيانات</span></div>
+            <div class="signal-status" id="signalStatus">بانتظار القراءة</div>
+            <div class="signal-grid">
+              <div><small>السعر الحالي</small><b id="signalPrice">—</b></div>
+              <div><small>RSI (14)</small><b id="signalRsi">—</b></div>
+              <div><small>اتجاه EMA</small><b id="signalTrend">—</b></div>
+              <div><small>التقييم</small><b id="signalScore">—</b></div>
+            </div>
+          </div>
+
+          <div class="plan-card" id="planCard" hidden>
+            <div class="panel-head"><div><p class="eyebrow">خطة الصفقة</p><h2>دخول · وقف · أهداف</h2></div><span class="rr-badge" id="planRR">R:R —</span></div>
+            <div class="plan-grid">
+              <div class="plan-item buy"><small>منطقة الدخول</small><b id="planEntry">—</b></div>
+              <div class="plan-item stop"><small>وقف الخسارة SL</small><b id="planStop">—</b></div>
+              <div class="plan-item t1"><small>الهدف الأول T1</small><b id="planT1">—</b></div>
+              <div class="plan-item t2"><small>الهدف الثاني T2</small><b id="planT2">—</b></div>
+            </div>
+            <div class="plan-notes">
+              <span id="planPlaybook">—</span>
+              <span id="planWyckoff">—</span>
+              <span id="planSD">—</span>
+            </div>
+            <div class="news-warn" id="planNews" hidden>⚠ <span id="planNewsText"></span></div>
+          </div>
+
+          <div class="action-row">
+            <button class="ghost-btn" id="listenBtn">🔊 استمع</button>
+            <button class="ghost-btn" id="copyBtn">⧉ نسخ</button>
+            <button class="ghost-btn" id="shareBtn">↗ مشاركة</button>
+            <button class="ghost-btn" id="addWatchBtn">◉ أضف للمراقبة</button>
+            <button class="ghost-btn win" id="winBtn">سجّل ✔ ربح</button>
+            <button class="ghost-btn loss" id="lossBtn">سجّل ✘ خسارة</button>
+          </div>
+          <p class="disclaimer">تنبيه: النتائج تعليمية واحتمالية وليست توصية مالية. لا توجد إشارة مضمونة، ولا ينفّذ التطبيق أي صفقات.</p>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head"><div><p class="eyebrow">Spirex Vision</p><h2>تحليل صورة شارت (محلي)</h2></div><span class="subtle">بدون رفع لأي خادم</span></div>
+          <p class="hint">صوّر شارتاً من TradingView أو MT5 وألصقه هنا — يقرأ التطبيق الاتجاه والألوان والمستويات محلياً على جهازك.</p>
+          <label class="upload-box" for="visionInput">📷 اختر صورة الشارت<small>يُحلَّل على الجهاز فقط</small></label>
+          <input type="file" id="visionInput" accept="image/*" hidden>
+          <div id="visionResult" class="vision-result" hidden></div>
+        </section>
+
+        <section class="two-col">
+          <section class="panel">
+            <div class="panel-head"><div><p class="eyebrow">المؤشرات الفنية</p><h2>قراءة المؤشرات</h2></div><span class="subtle">Live data</span></div>
+            <div class="indicator-list" id="indicatorList"><div class="empty-state">سيتم عرض المؤشرات بعد التحليل</div></div>
+          </section>
+          <section class="panel">
+            <div class="panel-head"><div><p class="eyebrow">فلتر الجودة</p><h2>قائمة التحقق</h2></div><span class="subtle" id="checkCount">0 / 10</span></div>
+            <div class="check-list" id="checkList"><div class="empty-state">بانتظار اكتمال التحليل</div></div>
+          </section>
+        </section>
+      </section>
+
+      <!-- ================== السوق ================== -->
+      <section class="tab" id="tab-market" hidden>
+        <section class="panel">
+          <div class="panel-head"><div><p class="eyebrow">CoinGecko</p><h2>أعلى 12 عملة حسب القيمة السوقية</h2></div><button class="text-btn" id="loadTopBtn">تحديث</button></div>
+          <div class="table-wrap"><table>
+            <thead><tr><th>العملة</th><th>السعر</th><th>24h</th><th>قيمة سوقية</th></tr></thead>
+            <tbody id="topTable"><tr><td colspan="4" class="empty-state">جارٍ التحميل...</td></tr></tbody>
+          </table></div>
+        </section>
+
+        <section class="two-col">
+          <section class="panel">
+            <div class="panel-head"><div><p class="eyebrow">الرائج الآن</p><h2>اتجاهات السوق</h2></div><button class="text-btn" id="loadTrendingBtn">تحديث</button></div>
+            <div id="trendingList" class="trending-list"><span class="empty-state">جارٍ التحميل...</span></div>
+          </section>
+          <section class="panel">
+            <div class="panel-head"><div><p class="eyebrow">Yahoo Finance</p><h2>فوركس ومؤشرات لحظياً</h2></div><button class="text-btn" id="loadQuotesBtn">تحديث</button></div>
+            <div class="table-wrap"><table>
+              <thead><tr><th>الأصل</th><th>السعر</th><th>التغير</th></tr></thead>
+              <tbody id="quotesTable"><tr><td colspan="3" class="empty-state">اضغط تحديث</td></tr></tbody>
+            </table></div>
+          </section>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head"><div><p class="eyebrow">المعادن</p><h2>الذهب</h2></div><button class="text-btn" id="loadGoldBtn">تحديث</button></div>
+          <div class="gold-row"><span>سعر الأونصة لحظياً</span><b id="marketGoldPrice">—</b><small id="marketGoldTime">—</small></div>
+        </section>
+      </section>
+
+      <!-- ================== الأخبار ================== -->
+      <section class="tab" id="tab-news" hidden>
+        <section class="panel">
+          <div class="panel-head"><div><p class="eyebrow">أجندة اقتصادية</p><h2>أخبار عالية الأثر (متكررة)</h2></div><span class="subtle">قاعدة محلية</span></div>
+          <div id="newsEvents" class="news-list"><span class="empty-state">جارٍ الحساب...</span></div>
+          <p class="hint">القاعدة تقرّب مواعيد NFP وCPI وFOMC وECB وOPEC شهرياً، ويمنع المحرك الدخول قبلها بـ 3 ساعات. راجع المصادر الرسمية للدقة الكاملة.</p>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><div><p class="eyebrow">معنويات السوق</p><h2>الأكثر رواجاً الآن</h2></div><span class="subtle">CoinGecko Trending</span></div>
+          <div id="newsTrending" class="trending-list"><span class="empty-state">جارٍ التحميل...</span></div>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><div><p class="eyebrow">قراءة خارجية</p><h2>مصادر الأخبار المجانية</h2></div></div>
+          <div class="links-grid">
+            <a href="https://www.coindesk.com" target="_blank" rel="noopener">CoinDesk ↗</a>
+            <a href="https://cointelegraph.com" target="_blank" rel="noopener">Cointelegraph ↗</a>
+            <a href="https://www.tradingview.com/markets" target="_blank" rel="noopener">TradingView ↗</a>
+            <a href="https://www.investing.com/economic-calendar" target="_blank" rel="noopener">أجندة Investing ↗</a>
+            <a href="https://www.forexfactory.com/calendar" target="_blank" rel="noopener">Forex Factory ↗</a>
+            <a href="https://ar.cointelegraph.com" target="_blank" rel="noopener">Cointelegraph عربي ↗</a>
+          </div>
+        </section>
+      </section>
+
+      <!-- ================== الأدوات ================== -->
+      <section class="tab" id="tab-tools" hidden>
+        <section class="panel">
+          <div class="panel-head"><div><p class="eyebrow">ذاكرة التحليلات</p><h2>آخر التحليلات</h2></div><button class="text-btn" id="clearHistoryBtn">مسح السجل</button></div>
+          <div id="historyList" class="history-list"><span class="empty-state">لا يوجد سجل بعد</span></div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head"><div><p class="eyebrow">إدارة رأس المال</p><h2>حاسبة حجم المركز</h2></div><span class="subtle" id="calcRiskNote">مخاطرة افتراضية 0.5%</span></div>
+          <div class="calc-grid">
+            <label>رأس المال (USD)<input type="number" id="calcBalance" value="1000" min="1" step="any" inputmode="decimal"></label>
+            <label>نسبة المخاطرة %<input type="number" id="calcRisk" value="0.5" min="0.05" max="10" step="0.05" inputmode="decimal"></label>
+            <label>سعر الدخول<input type="number" id="calcEntry" placeholder="مثال 60000" step="any" inputmode="decimal"></label>
+            <label>سعر الوقف<input type="number" id="calcStop" placeholder="مثال 59500" step="any" inputmode="decimal"></label>
+            <label>الهدف (اختياري)<input type="number" id="calcTarget" placeholder="للحساب التلقائي R:R" step="any" inputmode="decimal"></label>
+          </div>
+          <button class="primary-btn wide" id="calcBtn">احسب حجم المركز <span>⚖</span></button>
+          <div id="calcResult" class="calc-result" hidden></div>
+          <p class="hint">المخاطرة الذكية: خبراء إدارة المخاطر لا يخاطرون عادة بأكثر من 0.5% لكل صفقة. حاسبة تعليمية.</p>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head"><div><p class="eyebrow">دفتر الصفقات</p><h2>سجل نتائجك وسلسلة الأرباح</h2></div><button class="text-btn" id="journalClearBtn">مسح الدفتر</button></div>
+          <div class="journal-form">
+            <label>الأصل<input id="journalSymbol" placeholder="مثال BTCUSDT"></label>
+            <label>الاتجاه<select id="journalDir"><option value="BUY">شراء</option><option value="SELL">بيع</option></select></label>
+            <label>النتيجة<select id="journalResult"><option value="win">✔ ربح</option><option value="loss">✘ خسارة</option></select></label>
+            <label>ملاحظة<input id="journalNote" placeholder="اختياري"></label>
+            <button class="primary-btn" id="journalAddBtn">أضف الصفقة</button>
+          </div>
+          <div class="journal-stats" id="journalStats"></div>
+          <div id="journalList" class="history-list"><span class="empty-state">لا توجد صفقات مسجلة بعد</span></div>
+        </section>
+      </section>
+
+      <!-- ================== الإعدادات ================== -->
+      <section class="tab" id="tab-settings" hidden>
+        <section class="panel">
+          <div class="panel-head"><div><p class="eyebrow">المظهر</p><h2>الإعدادات العامة</h2></div></div>
+          <div class="setting-row"><span>الوضع الليلي الداكن<small>الوضع الفاتح متاح أيضاً</small></span><label class="switch"><input type="checkbox" id="themeToggle" checked><i></i></label></div>
+          <div class="setting-row"><span>الأصوات والتنبيهات<small>نغمة عند تنبيهات المراقبة</small></span><label class="switch"><input type="checkbox" id="soundsOn" checked><i></i></label></div>
+          <div class="setting-row"><span>تنبيهات النظام<small>إشعارات المتصفح عند تحقق الشروط</small></span><label class="switch"><input type="checkbox" id="notifOn"><i></i></label></div>
+          <div class="setting-row"><span>قراءة التحليل صوتياً تلقائياً<small>بعد كل تحليل جديد</small></span><label class="switch"><input type="checkbox" id="autoSpeak"><i></i></label></div>
+          <div class="setting-row"><span>تحليل تلقائي كل 5 دقائق<small>للأصل المفتوح أثناء الاستخدام</small></span><label class="switch"><input type="checkbox" id="autoAnalyze" checked><i></i></label></div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head"><div><p class="eyebrow">الصوت والمخاطرة</p><h2>خيارات متقدمة</h2></div></div>
+          <div class="setting-row"><span>صوت القراءة<small>يفضَّل صوت عربي من جهازك</small></span>
+            <select id="voiceSelect" class="small-select"></select>
+            <button class="text-btn" id="voiceTestBtn">تجربة</button>
+          </div>
+          <div class="setting-row"><span>عتبة تنبيه المراقبة %<small>تنبيه عند تغيّر السعر بهذه النسبة</small></span>
+            <input type="number" id="alertThreshold" class="small-input" value="1.5" min="0.2" max="20" step="0.1">
+          </div>
+          <div class="setting-row"><span>مخاطرة الصفقة الافتراضية<small>للحاسبة وخطة الصفقة</small></span>
+            <select id="riskPreset" class="small-select">
+              <option value="0.25">0.25% — حذرة جداً</option>
+              <option value="0.5" selected>0.5% — خبراء (موصى به)</option>
+              <option value="1">1% — متوسطة</option>
+              <option value="2">2% — عدوانية ⚠</option>
+            </select>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head"><div><p class="eyebrow">البيانات</p><h2>محلية على جهازك فقط</h2></div></div>
+          <div class="action-row">
+            <button class="ghost-btn" id="exportBtn">⤓ تصدير نسخة</button>
+            <button class="ghost-btn loss" id="resetBtn">🗑 إعادة تعيين كل البيانات</button>
+            <label class="ghost-btn file-btn" for="importInput">⤒ استيراد نسخة</label>
+            <input type="file" id="importInput" accept=".json" hidden>
+          </div>
+          <p class="hint">لا حسابات ولا اشتراكات ولا باقات — كل الميزات متاحة مجاناً بلا حدود، والبيانات لا تغادر جهازك.</p>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head"><div><p class="eyebrow">مصادر البيانات</p><h2>عن التطبيق</h2></div></div>
+          <div class="about-list">
+            <div><b>كريبتو</b><span>Binance Spot API عام (بديل: Yahoo)</span></div>
+            <div><b>الذهب</b><span>gold-api.com لحظي + عقود GC=F للشموع</span></div>
+            <div><b>فوركس ومؤشرات</b><span>Yahoo Finance</span></div>
+            <div><b>المعنويات</b><span>Fear & Greed — alternative.me</span></div>
+            <div><b>الترتيب والرواج</b><span>CoinGecko</span></div>
+            <div><b>الإصدار</b><span>SPIREX Free 2.0 — كامل ومجاني</span></div>
+          </div>
+        </section>
+      </section>
+    </main>
+
+    <footer><span>SPIREX FREE</span><span>بيانات عامة · وضع تعليمي · بلا اشتراكات</span><span id="lastUpdated">لم يتم التحديث بعد</span></footer>
+  </div>
+
+  <nav class="bottom-nav">
+    <button class="nav-btn active" data-tab="home"><i>⌂</i><span>الرئيسية</span></button>
+    <button class="nav-btn" data-tab="analysis"><i>◉</i><span>التحليل</span></button>
+    <button class="nav-btn" data-tab="market"><i>≋</i><span>السوق</span></button>
+    <button class="nav-btn" data-tab="news"><i>☗</i><span>الأخبار</span></button>
+    <button class="nav-btn" data-tab="tools"><i>⚒</i><span>الأدوات</span></button>
+    <button class="nav-btn" data-tab="settings"><i>⚙</i><span>الإعدادات</span></button>
+  </nav>
+
+  <div class="toast" id="toast"></div>
+  <script src="js/indicators.js"></script>
+  <script src="js/engine.js"></script>
+  <script src="js/data.js"></script>
+  <script src="js/chart.js"></script>
+  <script src="js/vision.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
