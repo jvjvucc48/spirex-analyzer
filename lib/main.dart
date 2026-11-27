@@ -95,7 +95,7 @@ class _SpirexAppState extends State<SpirexApp> {
         _disclaimerAccepted = accepted;
         _themeMode = prefs['themeMode'] as String? ?? 'dark';
         _language = prefs['language'] as String? ?? 'ar';
-        _model = prefs['model'] as String? ?? defaultAiModel;
+        _model = defaultAiModel;
         _voice = prefs['voice'] as String? ?? 'alloy';
         _ttsEnabled = prefs['tts'] != false;
         _riskPreset = prefs['risk'] as String? ?? '1%';
@@ -500,7 +500,7 @@ ${_structure.analyze(candles).map((event) => event.toJson()).toList()}
           _language = changes['language'] as String? ?? _language;
         }
         if (changes.containsKey('model')) {
-          _model = changes['model'] as String? ?? _model;
+          _model = defaultAiModel;
           _ai.model = _model;
         }
         if (changes.containsKey('voice')) {
@@ -541,6 +541,7 @@ ${_structure.analyze(candles).map((event) => event.toJson()).toList()}
   void dispose() {
     _watch.stop();
     _market.close();
+    _ai.dispose();
     unawaited(_tts.dispose());
     super.dispose();
   }

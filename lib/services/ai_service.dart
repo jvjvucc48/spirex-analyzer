@@ -6,11 +6,9 @@ import 'package:http/http.dart' as http;
 import '../core/constants.dart';
 import 'trade_validator.dart';
 
-/// Calls the Spirex Supabase Edge Function and normalizes its Markdown output.
-///
-/// The prompt embeds the exact trade logic extracted from the real app bundle
-/// (entry rules, stop/target math, sizing, pre-news cap, ICT concepts) and the
-/// strict Arabic output contract: BUY / SELL / WAIT + grade A / B.
+/// Original Spirex prompt and response contract, with robust transport parsing.
+/// Text requests intentionally send `messages[0].content` as a String, matching
+/// the original extracted application code and its Supabase Edge Function.
 class AiService {
   AiService({http.Client? client, this.model = defaultAiModel})
       : _client = client ?? http.Client();
@@ -19,42 +17,51 @@ class AiService {
   final TradeValidator _validator = const TradeValidator();
   String model;
 
-  static const _rulesBlock = '''
-## Entry rules — "We enter when:"
-1. Trend and momentum agree across ≥ 2 of 3 timeframes (1h / 4h / 1d)
-2. Price is at or near a confirmed zone: support/resistance, fair value gap (FVG), or order block
-3. RSI is NOT extreme in the direction of the trade (no BUY at RSI > 70, no SELL at RSI < 30)
-4. Evaluate volume only against a supplied historical baseline; if unavailable, mark it UNKNOWN and do not claim confirmation.
-5. Evaluate event risk only when a timestamped economic-calendar feed is supplied; otherwise mark it UNKNOWN and never claim that no event is scheduled.
-6. R:R ≥ 1:2 (never enter a 1:0.5 trade — "a 1:0.5 trade isn't worth the stress")
-
-## Stop loss
-- Placed beyond the invalidation zone (below support for BUY, above resistance for SELL)
-- Distance = max(ATR × 1.5, 0.5% of entry price)
-- Must never exceed 2% of entry price for the standard engine, 0.5% for the "expert" preset
-
-## Take profit
-- TP1 = entry + (entry − stop) × 2.0   (R:R = 1:2, minimum)
-- TP2 = entry + (entry − stop) × 3.0   (R:R = 1:3, stretch)
-- If a strong resistance/support level sits between entry and TP1, use that level instead
-
-## Sizing (position size calculator uses this)
-- risk_per_trade = balance × risk_pct  (default 1%, max 2%, "expert" mode 0.5%)
-- lot = risk_per_trade / |entry − stop|
-
-## Event-risk rule
-- Apply a 0.5% expert risk cap before major releases only when a timestamped calendar is included in DATA. If no calendar is supplied, mark event risk UNKNOWN; do not invent an event status.
-
-## Concepts the AI must reference when present
-- Fair Value Gap (FVG) — describe only gaps detected in supplied candles; do not assume they must fill
-- Smart Money (ICT) — order blocks, liquidity sweeps, imbalance
-- Playbook — a named repeating setup ("Breakout retest", "Liquidity grab", "FVG fill")
-- Streak — count consecutive winning calls; resets on a WAIT or loss
+  static const String override = '''
+STRICT INSTRUCTIONS:
+You are a data-driven technical analyst engine.
+Do NOT greet. Do NOT introduce yourself. Do NOT ask questions.
+Do NOT say "أنا سبايركس" or "أهلاً" or "كيف أساعدك".
+Output ONLY the markdown format below, in Arabic.
+If the format is not followed, the response is rejected.
 ''';
 
-  static const _outputContract = '''
+  static const String rules = '''
+## قواعد الدخول — We enter when:
+1. Trend and momentum agree across at least 2 of 3 timeframes (1h / 4h / 1d).
+2. Price is at or near a confirmed zone: support/resistance, Fair Value Gap (FVG), or order block.
+3. RSI is NOT extreme in the direction of the trade — never BUY at RSI > 70, never SELL at RSI < 30.
+4. Volume confirms only when the supplied data includes a valid historical baseline; otherwise mark it unavailable.
+5. Check major economic events only when an economic calendar is included in DATA; otherwise state that event risk is unavailable.
+6. R:R >= 1:2. Never enter a 1:0.5 trade.
+
+## وقف الخسارة — Stop loss
+- Placed beyond the invalidation zone (below support for BUY, above resistance for SELL).
+- Distance = max(ATR × 1.5, 0.5% of entry price).
+- Must never exceed 2% of entry price for standard preset, 0.5% for expert preset.
+
+## الأهداف — Take profit
+- TP1 = entry + (entry − stop) × 2.0 for BUY; reverse the direction for SELL.
+- TP2 = entry + (entry − stop) × 3.0 for BUY; reverse the direction for SELL.
+- If a strong resistance/support sits between entry and TP1, use that level instead, but never violate the minimum R:R rule.
+
+## حجم المركز — Position sizing
+- risk_per_trade = balance × risk_pct (default 1%, max 2%, expert 0.5%).
+- lot = risk_per_trade / |entry − stop|.
+- Do not invent account balance or position size when it is not supplied.
+
+## قاعدة ما قبل الأخبار — Pre-news rule
+- Before a major release (NFP, CPI, FOMC), risk capped at 0.5% regardless of preset, when calendar data is available.
+
+## المفاهيم المرجعية — Reference concepts
+- Fair Value Gap (FVG) — describe only gaps supported by supplied candles.
+- Smart Money (ICT) — order blocks, liquidity sweeps, imbalance.
+- Playbook — a named repeating setup: "Breakout retest", "Liquidity grab", "FVG fill", "Order block bounce".
+''';
+
+  static const String outputFormat = '''
 ## القراءة السريعة
-سطران.
+(سطران فقط عن حالة السوق)
 
 ## القرار
 **BUY** أو **SELL** أو **WAIT**
@@ -70,95 +77,107 @@ class AiService {
 - R:R: C
 
 ## الثقة
-**HIGH** / **MEDIUM** / **LOW**
+**HIGH** أو **MEDIUM** أو **LOW**
 
 ## المنطق
-- نقطة 1
-- نقطة 2
+- نقطة واحدة كل سطر
+- نقطة ثانية
 
 ## Playbook
-(اسم النمط إن وُجد، وإلا "لا يوجد نمط محدد")
+(اسم النمط إن وُجد، وإلا اكتب: لا يوجد نمط محدد)
 
 ## إبطال الفكرة
-(سطر واحد)
+(سطر واحد: الشرط الذي يلغي الخطة)
+
+## الخلاصة
+(سطر واحد فقط)
+''';
+
+  static const String outputFormatWait = '''
+## القراءة السريعة
+(سطران فقط عن حالة السوق)
+
+## القرار
+**WAIT**
+
+## سبب الانتظار
+(سطر واحد يوضح ما المفقود)
+
+## الثقة
+**HIGH** أو **MEDIUM** أو **LOW**
+
+## المنطق
+- نقطة واحدة
+- نقطة ثانية
 
 ## الخلاصة
 (سطر واحد)
 ''';
 
-  static const _rejectPrefix =
-      'YOUR PREVIOUS REPLY WAS REJECTED. Output only markdown.';
-
-  static const _personaLeakPhrases = [
-    'أنا سبايركس',
-    'أهلاً بك',
-    'أهلاً وسهلاً',
-    'كيف أقدر',
-    'وش تبي',
+  static const List<String> _personaLeakPhrases = [
+    'أنا سبايركس', 'أهلاً بك', 'أهلاً وسهلاً', 'كيف أقدر أساعدك',
+    'كيف أساعدك', 'وش تبي نبدأ', 'مرحباً', 'حياك',
   ];
 
-  String buildPrompt(String dataSnapshot, {bool proMode = false}) => '''
-STRICT INSTRUCTIONS:
-You are a data-driven technical analyst engine.
-Do NOT greet. Do NOT introduce yourself. Do NOT ask questions.
-Do NOT say "أنا سبايركس" or "أهلاً".
-Output ONLY the markdown format below, in Arabic.
-If format is not followed, response is rejected.
-
-Rules you MUST apply:
-$_rulesBlock
-
-DATA INTEGRITY: Use only facts explicitly present in DATA. Never invent order blocks, liquidity, news, volume percentiles, funding, open interest, or candle history. Label missing inputs UNKNOWN. If critical data is missing or contradictory, choose WAIT. Do not claim a probability of profit.
-
-TASK: analyze the market data and produce a trade plan.
-
-$_outputContract
-
-${proMode ? 'PRO ENGINE: apply the deepest multi-timeframe analysis, ICT concepts and volume confirmation. Do not shorten the report.\n' : ''}DATA:
-$dataSnapshot
+  String buildPrompt(String snapshot, {bool proMode = false}) => '''
+$override
+$rules
+TASK: analyze the supplied market data and produce a trade plan.
+Risk preset: ${proMode ? '0.5% (expert)' : '1% (standard)'}.
+Produce the trade plan in the exact Arabic markdown format below.
+If the evidence is insufficient, choose WAIT and use the WAIT format.
+For BUY or SELL, use this format:
+$outputFormat
+For WAIT, omit the trade levels and use this format instead:
+$outputFormatWait
+Do not invent indicators, candle data, volume history, liquidity zones, or news.
+DATA:
+$snapshot
 ''';
 
-  /// Returns normalized plan fields alongside the original Markdown response.
   Future<Map<String, dynamic>> analyze(String content,
       {bool proMode = false}) async {
     if (content.trim().isEmpty) {
-      throw const AiServiceException('يجب إدخال محتوى للتحليل.');
+      throw const AiServiceException('بيانات السوق فارغة؛ لا يمكن إجراء التحليل.');
     }
-    final prompt = buildPrompt(content.trim(), proMode: proMode);
-    return _request([_textMessage(prompt)]);
+    return _request(buildPrompt(content.trim(), proMode: proMode),
+        proMode: proMode);
   }
 
-  /// Chart-screenshot analysis. [base64DataUrl] is a `data:image/...;base64,`
-  /// URL. If the backend rejects image content, [AiServiceException.imageRejected]
-  /// is set so the caller can fall back to a text description.
   Future<Map<String, dynamic>> analyzeChartImage({
     required String instruction,
     required String base64DataUrl,
   }) async {
     final prompt = buildPrompt(
-        '$instruction\n\nقواعد التحليل وطريقة الإخراج مطابقة للمذكور أعلاه.\n'
-        'DATA: chart screenshot attached below.');
-    return _request([
-      _textMessage(prompt),
-      {
-        'type': 'image_url',
-        'image_url': {'url': base64DataUrl},
-      },
-    ]);
+      '$instruction\n\nالصورة مرفقة للتحليل البصري. لا تستنتج أسعارًا غير واضحة.',
+    );
+    return _request(prompt, imageDataUrl: base64DataUrl);
   }
 
-  Map<String, dynamic> _textMessage(String text) =>
-      {'type': 'text', 'text': text};
-
-  Future<Map<String, dynamic>> _request(List<Map<String, dynamic>> content) async {
+  Future<Map<String, dynamic>> _request(String prompt,
+      {bool proMode = false, String? imageDataUrl}) async {
     Object? lastError;
     var rejected = false;
-    const maxAttempts = 4; // initial + 3 retries (2s / 4s / 6s backoff)
+    var requestPrompt = prompt;
+    const maxAttempts = 3;
+
     for (var attempt = 0; attempt < maxAttempts; attempt++) {
       if (attempt > 0) {
         await Future<void>.delayed(Duration(seconds: attempt * 2));
       }
       try {
+        // Keep the original app's string content contract for normal analysis.
+        // Multimodal content is used only when a chart image is explicitly sent.
+        final Object messageContent = imageDataUrl == null
+            ? requestPrompt
+            : <Map<String, dynamic>>[
+                {'type': 'text', 'text': requestPrompt},
+                {
+                  'type': 'image_url',
+                  'image_url': {'url': imageDataUrl},
+                },
+              ];
+
         final response = await _client
             .post(
               Uri.parse(aiEndpoint),
@@ -170,11 +189,11 @@ $dataSnapshot
               body: jsonEncode({
                 'model': model,
                 'messages': [
-                  {'role': 'user', 'content': content},
+                  {'role': 'user', 'content': messageContent},
                 ],
               }),
             )
-            .timeout(const Duration(seconds: 125));
+            .timeout(const Duration(seconds: 90));
 
         if (response.statusCode == 429 || response.statusCode >= 500) {
           lastError = 'HTTP ${response.statusCode}: ${_safeBody(response.body)}';
@@ -182,122 +201,131 @@ $dataSnapshot
           break;
         }
         if (response.statusCode < 200 || response.statusCode >= 300) {
-          final imageRejected = content.length > 1;
           throw AiServiceException(
-              'فشل طلب التحليل (HTTP ${response.statusCode}).',
-              cause: response.body,
-              imageRejected: imageRejected);
+            'فشل طلب التحليل (HTTP ${response.statusCode}).',
+            cause: _safeBody(response.body),
+            imageRejected: imageDataUrl != null,
+          );
         }
 
         final raw = _extractText(response.body);
         if (raw.trim().isEmpty) {
-          lastError = 'The server returned an empty response.';
+          lastError = 'HTTP ${response.statusCode}: response body did not contain a recognized non-empty reply. ${_safeBody(response.body)}';
           continue;
         }
+
         if (_hasPersonaLeak(raw) && attempt < maxAttempts - 1) {
-          lastError = 'The response contained a persona leak.';
           rejected = true;
-          // Rebuild: the rejection prefix goes in front of the original text part.
-          final original =
-              (content.isNotEmpty ? content[0]['text'] : null)?.toString() ?? '';
-          content = [
-            {'type': 'text', 'text': '$_rejectPrefix\n\n$original'},
-          ];
+          requestPrompt = 'YOUR PREVIOUS REPLY WAS REJECTED because it contained conversational filler.\n'
+              'Output ONLY the exact Arabic markdown contract. Do not greet or introduce yourself.\n\n$prompt';
           continue;
         }
+
         final plan = _parsePlan(raw);
-        final validation = _validator.validate(plan);
+        final validation = _validator.validate(
+          plan,
+          maxStopDistancePct: proMode ? 0.5 : 2.0,
+        );
         if (!validation.valid) {
           throw AiServiceException(
-            'رفض النظام الخطة لأنها غير صالحة: ${validation.errors.join('؛ ')}',
+            'رفض مدقق الصفقات النتيجة: ${validation.errors.join('؛ ')}',
             cause: {'validationErrors': validation.errors, 'response': raw},
           );
         }
-        return {...plan,
-          if (validation.riskReward != null) 'riskReward': '1:${validation.riskReward!.toStringAsFixed(2)}',
+        return {
+          ...plan,
+          if (validation.riskReward != null)
+            'riskReward': '1:${validation.riskReward!.toStringAsFixed(2)}',
           'computedRiskReward': validation.riskReward,
-          'rawMarkdown': raw, 'validated': true};
+          'rawMarkdown': raw,
+          'validated': true,
+        };
       } on AiServiceException {
         rethrow;
       } on TimeoutException catch (error) {
         lastError = error;
         if (attempt == maxAttempts - 1) {
-          throw AiServiceException('انتهت مهلة الاتصال بخدمة التحليل.',
-              cause: error);
+          throw AiServiceException('انتهت مهلة الاتصال بخدمة التحليل.', cause: error);
         }
       } catch (error) {
-        throw AiServiceException('تعذر الاتصال بخدمة التحليل.', cause: error);
+        lastError = error;
+        if (attempt == maxAttempts - 1) break;
       }
     }
+
     final detail = lastError?.toString() ?? '';
     final message = rejected
-        ? 'رُفضت الإجابة لعدم الالتزام بالتنسيق المطلوب. حاول مرة أخرى.'
+        ? 'رُفضت الإجابة لعدم الالتزام بتنسيق Spirex الأصلي.'
         : detail.contains('HTTP 429')
-            ? 'خدمة الذكاء الاصطناعي وصلت إلى حد الطلبات (429). حاول لاحقًا.'
+            ? 'خدمة الذكاء الاصطناعي وصلت إلى حد الطلبات (429).'
             : detail.contains('HTTP 5')
                 ? 'خادم الذكاء الاصطناعي يواجه عطلًا مؤقتًا.'
-                : detail.contains('empty response')
-                    ? 'خدمة الذكاء الاصطناعي أعادت إجابة فارغة.'
+                : detail.contains('response body did not contain')
+                    ? 'استجابة الخادم لا تحتوي على نص تحليل معروف. ${detail.length > 240 ? detail.substring(0, 240) : detail}'
                     : 'تعذر الحصول على تحليل صالح بعد $maxAttempts محاولات.';
     throw AiServiceException(message, cause: lastError);
   }
 
   String _safeBody(String body) =>
-      body.length > 1200 ? '${body.substring(0, 1200)}…' : body;
+      body.length > 1000 ? '${body.substring(0, 1000)}…' : body;
 
+  /// Supports the original `{reply: "..."}` response and common
+  /// OpenAI-compatible / Supabase wrapper response shapes.
   String _extractText(String body) {
     dynamic decoded;
     try {
       decoded = jsonDecode(body);
     } catch (_) {
-      return body;
+      return body.trim();
     }
-    if (decoded is String) return decoded;
-    if (decoded is Map) {
-      final direct = decoded['reply'] ??
-          decoded['content'] ??
-          decoded['text'] ??
-          decoded['response'];
-      if (direct is String) return direct;
-      if (direct is List) {
-        final parts = direct
-            .whereType<Map>()
-            .map((part) => part['text']?.toString() ?? '')
-            .join('\n');
-        if (parts.trim().isNotEmpty) return parts;
+    return _findText(decoded, depth: 0) ?? '';
+  }
+
+  String? _findText(dynamic value, {required int depth}) {
+    if (depth > 7 || value == null) return null;
+    if (value is String) return value.trim().isEmpty ? null : value.trim();
+    if (value is List) {
+      final parts = <String>[];
+      for (final item in value) {
+        final found = _findText(item, depth: depth + 1);
+        if (found != null) parts.add(found);
       }
-      final data = decoded['data'];
-      if (data is Map) {
-        final nested = _extractText(jsonEncode(data));
-        if (nested.trim().isNotEmpty && nested != jsonEncode(data)) return nested;
+      return parts.isEmpty ? null : parts.join('\n');
+    }
+    if (value is Map) {
+      for (final key in const [
+        'reply', 'output_text', 'content', 'text', 'response', 'completion',
+      ]) {
+        final found = _findText(value[key], depth: depth + 1);
+        if (found != null) return found;
       }
-      final choices = decoded['choices'];
-      if (choices is List && choices.isNotEmpty && choices.first is Map) {
-        final message = choices.first['message'];
-        if (message is Map && message['content'] is String) {
-          return message['content'] as String;
-        }
-        if (message is Map && message['content'] is List) {
-          final parts = (message['content'] as List)
-              .whereType<Map>()
-              .map((part) => part['text']?.toString() ?? '')
-              .join('\n');
-          if (parts.trim().isNotEmpty) return parts;
-        }
+      final choices = value['choices'];
+      if (choices is List && choices.isNotEmpty) {
+        final found = _findText(choices.first, depth: depth + 1);
+        if (found != null) return found;
+      }
+      final message = value['message'];
+      if (message != null) {
+        final found = _findText(message, depth: depth + 1);
+        if (found != null) return found;
+      }
+      for (final key in const ['data', 'result', 'output', 'delta']) {
+        final found = _findText(value[key], depth: depth + 1);
+        if (found != null) return found;
       }
     }
-    return body;
+    return null;
   }
 
   bool _hasPersonaLeak(String text) {
-    final normalized = text.trim();
-    for (final phrase in _personaLeakPhrases) {
-      if (normalized.contains(phrase)) return true;
-    }
-    return RegExp(r'^\s*(?:مرحباً|أهلاً|السلام عليكم|hello|hi\b)',
-            caseSensitive: false)
-        .hasMatch(normalized);
+    final head = text.length > 300 ? text.substring(0, 300) : text;
+    return _personaLeakPhrases.any((phrase) => head.contains(phrase)) ||
+        RegExp(r'^\s*(?:مرحباً|أهلاً|السلام عليكم|hello|hi\b)',
+                caseSensitive: false)
+            .hasMatch(head);
   }
+
+  void dispose() => _client.close();
 
   /// Parses the Arabic markdown contract into structured fields.
   Map<String, dynamic> _parsePlan(String markdown) {
@@ -499,8 +527,6 @@ class AiServiceException implements Exception {
   final String message;
   final Object? cause;
   final bool imageRejected;
-
   @override
-  String toString() =>
-      'AiServiceException: $message${cause == null ? '' : ' ($cause)'}';
+  String toString() => 'AiServiceException: $message${cause == null ? '' : ' ($cause)'}';
 }

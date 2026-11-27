@@ -1,7 +1,7 @@
 name: spirex_analyzer
 description: Arabic AI market analysis and trading-plan companion.
 publish_to: 'none'
-version: 2.0.0+3
+version: 2.0.1+4
 
 environment:
   sdk: '>=3.5.0 <4.0.0'
