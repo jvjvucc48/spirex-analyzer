@@ -84,6 +84,7 @@ class CoinMarketAsset {
     this.currentPrice,
     this.priceChangePercentage24h,
     this.imageUrl,
+    this.sparkline7d = const <double>[],
   });
 
   final String id;
@@ -270,7 +271,7 @@ class MarketService {
       final open = i < opens.length ? opens[i] : close;
       final high = i < highs.length ? highs[i] : close;
       final low = i < lows.length ? lows[i] : close;
-      final volume = i < volumes.length ? volumes[i] ?? 0 : 0;
+      final volume = i < volumes.length ? (volumes[i] ?? 0.0) : 0.0;
       final stamp = i < stamps.length ? stamps[i] : null;
       candles.add(Candle(
         openTime: stamp == null

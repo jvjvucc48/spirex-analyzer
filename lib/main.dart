@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -153,10 +152,10 @@ class _SpirexAppState extends State<SpirexApp> {
 
       List<Candle> candles;
       double price;
-      double? change;
+      double change;
       double? volume24h;
-      double? high24h;
-      double? low24h;
+      double high24h;
+      double low24h;
       if (MarketService.isYahooSymbol(upper)) {
         final chart = await _market.fetchYahooChart(upper,
             interval: timeframe, range: _yahooRange(timeframe));
@@ -235,8 +234,8 @@ SYMBOL: $upper
 TIMEFRAME: $timeframe
 MODE: ${proMode ? 'strong (PRO engine)' : 'normal'}
 PRICE: $price
-24H CHANGE: ${change == null ? 'n/a' : '${change.toStringAsFixed(2)}%'}
-24H HIGH / LOW: ${high24h ?? 'n/a'} / ${low24h ?? 'n/a'}
+24H CHANGE: ${change.toStringAsFixed(2)}%
+24H HIGH / LOW: $high24h / $low24h
 VOLUME 24H: ${volume24h?.toStringAsFixed(2) ?? 'n/a'}
 RSI(14): ${snapshot.rsi?.toStringAsFixed(2) ?? 'n/a'}
 EMA: ${snapshot.ema.entries.map((entry) => 'EMA${entry.key}=${entry.value.toStringAsFixed(4)}').join(', ')}

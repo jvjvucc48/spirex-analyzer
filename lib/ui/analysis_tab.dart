@@ -821,7 +821,7 @@ class _ResultCard extends StatelessWidget {
 
   String _field(String key) => result[key]?.toString() ?? '';
 
-  String _value(dynamic value, {int decimals = 2}) {
+  String _value(dynamic value) {
     if (value == null) return '—';
     final number = value is num
         ? value.toDouble()
