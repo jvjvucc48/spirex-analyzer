@@ -22,6 +22,8 @@ class SettingsTab extends StatelessWidget {
     required this.onTtsChanged,
     required this.riskPreset,
     required this.onRiskPresetChanged,
+    required this.marketType,
+    required this.onMarketTypeChanged,
     this.onClearHistory,
     this.onClearWatchlist,
   });
@@ -38,6 +40,8 @@ class SettingsTab extends StatelessWidget {
   final ValueChanged<bool> onTtsChanged;
   final String riskPreset; // 1% | 2% | 0.5%
   final ValueChanged<String> onRiskPresetChanged;
+  final String marketType;
+  final ValueChanged<String> onMarketTypeChanged;
   final VoidCallback? onClearHistory;
   final VoidCallback? onClearWatchlist;
 
@@ -106,6 +110,16 @@ class SettingsTab extends StatelessWidget {
               onChanged: (value) {
                 if (value != null) onModelChanged(value);
               },
+            ),
+          ),
+          _divider(),
+          _settingRow(
+            label: isArabic ? 'سوق العملات الرقمية' : 'Crypto market',
+            child: _segmented(
+              options: const ['Spot', 'Futures'],
+              selected: marketType == 'futures' ? 'Futures' : 'Spot',
+              onSelected: (value) => onMarketTypeChanged(
+                  value == 'Futures' ? 'futures' : 'spot'),
             ),
           ),
           _divider(),

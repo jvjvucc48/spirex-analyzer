@@ -11,6 +11,11 @@ import 'core/strings.dart';
 import 'models.dart';
 import 'services/ai_service.dart';
 import 'services/market_service.dart';
+import 'services/market_structure_service.dart';
+import 'services/trade_validator.dart';
+import 'services/data_quality_service.dart';
+import 'services/market_regime_service.dart';
+import 'services/volume_profile_service.dart';
 import 'services/news_service.dart';
 import 'services/notification_service.dart';
 import 'services/storage_service.dart';
@@ -39,6 +44,11 @@ class _SpirexAppState extends State<SpirexApp> {
   final _ai = AiService();
   final _news = NewsService();
   final _ta = const TaService();
+  final _structure = const MarketStructureService();
+  final _tradeValidator = const TradeValidator();
+  final _dataQuality = const DataQualityService();
+  final _regime = const MarketRegimeService();
+  final _volumeProfile = const VolumeProfileService();
   final _tts = TtsService();
   final _notifications = NotificationService();
   late final WatchService _watch = WatchService(
@@ -58,6 +68,7 @@ class _SpirexAppState extends State<SpirexApp> {
   String _voice = 'alloy';
   bool _ttsEnabled = true;
   String _riskPreset = '1%';
+  String _marketType = 'spot';
 
   List<Map<String, dynamic>> _history = <Map<String, dynamic>>[];
   List<Map<dynamic, dynamic>> _newsItems = <Map<dynamic, dynamic>>[];
@@ -88,6 +99,7 @@ class _SpirexAppState extends State<SpirexApp> {
         _voice = prefs['voice'] as String? ?? 'alloy';
         _ttsEnabled = prefs['tts'] != false;
         _riskPreset = prefs['risk'] as String? ?? '1%';
+        _marketType = prefs['marketType'] as String? ?? 'spot';
         _history = history;
         _watched = _watch.watched;
         _ready = true;
@@ -132,20 +144,47 @@ class _SpirexAppState extends State<SpirexApp> {
     try {
       final upper = symbol.trim().toUpperCase();
       if (upper == 'GOLD') {
-        final gold = await _market.fetchGoldPrice();
-        final snapshot = 'SYMBOL: GOLD (XAU/USD spot)\n'
-            'PRICE: ${gold.price} ${gold.currency}\n'
-            'TIMEFRAME: $timeframe\n'
-            'NOTE: only a spot quote is available; technical candles are unavailable for this symbol.\n'
-            'FEAR_GREED: unavailable';
+        final chart = await _market.fetchGoldChart(
+            interval: timeframe, range: _yahooRange(timeframe));
+        final goldQuality = _dataQuality.validate(chart.candles, minimumCandles: 30);
+        if (!goldQuality.valid) {
+          throw MarketServiceException('بيانات شموع الذهب غير صالحة: ${goldQuality.errors.join('؛ ')}');
+        }
+        final snapshot = _ta.createSnapshot(
+          symbol: 'GOLD', timeframe: timeframe, candles: chart.candles,
+          ticker: MarketTickerValues(lastPrice: chart.lastPrice,
+            change24h: chart.changePercent),
+        );
+        final structure = _structure.analyze(chart.candles);
+        final goldRecent = chart.candles.length > 120
+            ? chart.candles.sublist(chart.candles.length - 120)
+            : chart.candles;
+        final goldCandleLines = goldRecent.map((c) =>
+            'T=${c.openTime.toIso8601String()} O=${c.open} H=${c.high} L=${c.low} C=${c.close} V=${c.volume}').join('\n');
+        final data = '''
+SYMBOL: GOLD (XAU/USD)
+DATA_CAPTURED_AT: ${DateTime.now().toUtc().toIso8601String()}
+MARKET: spot reference feed; provider: Yahoo Finance XAUUSD=X
+TIMEFRAME: $timeframe
+PRICE: ${chart.lastPrice}
+CHANGE: ${chart.changePercent.toStringAsFixed(2)}%
+RSI(14): ${snapshot.rsi?.toStringAsFixed(2) ?? 'n/a'}
+EMA: ${snapshot.ema.entries.map((e) => 'EMA${e.key}=${e.value.toStringAsFixed(4)}').join(', ')}
+MACD: ${snapshot.macd}
+ATR: ${snapshot.atr}
+ADX(14): ${_ta.adx(chart.candles)}
+STOCH_RSI: ${_ta.stochasticRsi(chart.candles.map((c) => c.close).toList())}
+VWAP: ${_ta.vwap(chart.candles)}
+TREND: ${snapshot.trend}
+MARKET REGIME: ${_regime.classify(chart.candles).regime}
+VOLUME PROFILE: ${_volumeProfile.calculate(chart.candles).toJson()}
+RECENT CANDLES (oldest to newest):\n$goldCandleLines\nSTRUCTURE EVENTS: ${structure.map((e) => e.toJson()).toList()}
+''';
         await _finishAnalysis(
-          plan: await _ai.analyze(snapshot, proMode: proMode),
-          symbol: 'GOLD',
-          timeframe: timeframe,
-          price: gold.price,
-          change: null,
-          candles: const <Candle>[],
-          snapshot: snapshot,
+          plan: await _ai.analyze(data, proMode: proMode),
+          symbol: 'GOLD', timeframe: timeframe, price: chart.lastPrice,
+          change: chart.changePercent, candles: chart.candles, snapshot: data,
+          maxStopDistancePct: proMode ? 0.5 : 2.0,
         );
         return;
       }
@@ -156,6 +195,7 @@ class _SpirexAppState extends State<SpirexApp> {
       double? volume24h;
       double high24h;
       double low24h;
+      Map<String, double?> futuresContext = const {};
       if (MarketService.isYahooSymbol(upper)) {
         final chart = await _market.fetchYahooChart(upper,
             interval: timeframe, range: _yahooRange(timeframe));
@@ -165,16 +205,28 @@ class _SpirexAppState extends State<SpirexApp> {
         high24h = chart.high;
         low24h = chart.low;
       } else {
-        candles = await _market.fetchKlines(upper, timeframe, limit: 200);
-        final ticker = await _market.fetchTicker(upper);
+        final ticker = _marketType == 'futures'
+            ? await _market.fetchFuturesTicker(upper)
+            : await _market.fetchTicker(upper);
+        candles = _marketType == 'futures'
+            ? await _market.fetchFuturesKlines(upper, timeframe, limit: 200)
+            : await _market.fetchKlines(upper, timeframe, limit: 200);
         price = ticker.lastPrice;
         change = ticker.priceChangePercent;
         volume24h = ticker.quoteVolume;
+        if (_marketType == 'futures') {
+          try {
+            futuresContext = await _market.fetchFuturesContext(upper);
+          } catch (_) {
+            // Funding and open interest are optional context, not blockers.
+          }
+        }
         high24h = ticker.highPrice;
         low24h = ticker.lowPrice;
       }
-      if (candles.length < 30) {
-        _notify(SpirexStrings.noDataForSymbol);
+      final quality = _dataQuality.validate(candles, minimumCandles: 30);
+      if (!quality.valid) {
+        _notify('بيانات السوق غير صالحة: ${quality.errors.join('؛ ')}');
         return;
       }
 
@@ -204,14 +256,17 @@ class _SpirexAppState extends State<SpirexApp> {
         fearGreedIndex: fearValue,
       );
 
-      // Multi-timeframe context (1h / 4h / 1d) — the "≥ 2 of 3 timeframes" rule.
+      // Multi-timeframe context (15m / 1h / 4h / 1d).
       final timeframeLines = <String>[];
       for (final tf in supportedTimeframes) {
         try {
           final tfCandles = tf == timeframe
               ? candles
-              : await _market.fetchKlines(upper, tf,
-                  limit: 120, );
+              : MarketService.isYahooSymbol(upper)
+                  ? await _market.fetchYahooChart(upper, interval: tf, range: _yahooRange(tf)).then((chart) => chart.candles)
+                  : _marketType == 'futures'
+                      ? await _market.fetchFuturesKlines(upper, tf, limit: 120)
+                      : await _market.fetchKlines(upper, tf, limit: 120);
           final closes =
               tfCandles.map((candle) => candle.close).toList(growable: false);
           final rsi = _ta.rsi(closes, 14);
@@ -223,25 +278,35 @@ class _SpirexAppState extends State<SpirexApp> {
         }
       }
 
-      final recent = candles.sublist(candles.length - 6);
+      final recent = candles.length > 120
+          ? candles.sublist(candles.length - 120)
+          : candles;
       final candleLines = recent
           .map((candle) =>
-              ' O=${candle.open} H=${candle.high} L=${candle.low} C=${candle.close} V=${candle.volume}')
+              ' T=${candle.openTime.toIso8601String()} O=${candle.open} H=${candle.high} L=${candle.low} C=${candle.close} V=${candle.volume}')
           .join('\n');
 
       final data = '''
 SYMBOL: $upper
+DATA_CAPTURED_AT: ${DateTime.now().toUtc().toIso8601String()}
+MARKET: ${MarketService.isYahooSymbol(upper) ? 'forex_or_index' : _marketType}
 TIMEFRAME: $timeframe
 MODE: ${proMode ? 'strong (PRO engine)' : 'normal'}
 PRICE: $price
 24H CHANGE: ${change.toStringAsFixed(2)}%
 24H HIGH / LOW: $high24h / $low24h
 VOLUME 24H: ${volume24h?.toStringAsFixed(2) ?? 'n/a'}
+FUNDING RATE: ${futuresContext['fundingRate'] ?? 'n/a'}
+OPEN INTEREST: ${futuresContext['openInterest'] ?? 'n/a'}
 RSI(14): ${snapshot.rsi?.toStringAsFixed(2) ?? 'n/a'}
 EMA: ${snapshot.ema.entries.map((entry) => 'EMA${entry.key}=${entry.value.toStringAsFixed(4)}').join(', ')}
 MACD: line=${snapshot.macd['macd']?.toStringAsFixed(4) ?? 'n/a'} signal=${snapshot.macd['signal']?.toStringAsFixed(4) ?? 'n/a'} hist=${snapshot.macd['histogram']?.toStringAsFixed(4) ?? 'n/a'}
 BOLLINGER: upper=${snapshot.bollinger['upper']?.toStringAsFixed(2) ?? 'n/a'} middle=${snapshot.bollinger['middle']?.toStringAsFixed(2) ?? 'n/a'} lower=${snapshot.bollinger['lower']?.toStringAsFixed(2) ?? 'n/a'}
 ATR(14): ${snapshot.atr?.toStringAsFixed(4) ?? 'n/a'}
+ADX(14): ${_ta.adx(snapshotCandles)?.toStringAsFixed(2) ?? 'n/a'}
+STOCH_RSI: ${_ta.stochasticRsi(snapshotCandles.map((c) => c.close).toList())?.toStringAsFixed(2) ?? 'n/a'}
+VWAP: ${_ta.vwap(snapshotCandles)?.toStringAsFixed(4) ?? 'n/a'}
+VOLUME_SMA20: ${_ta.volumeSma(snapshotCandles)?.toStringAsFixed(2) ?? 'n/a'}
 TREND: ${snapshot.trend ?? 'n/a'}
 PIVOT LEVELS: ${snapshot.pivotLevels.map((level) => level.toStringAsFixed(2)).join(', ')}
 FEAR_GREED: $fearLabel
@@ -250,6 +315,10 @@ ${timeframeLines.join('\n')}
 CANDLE INTERVAL: $minutes minutes
 RECENT CANDLES (oldest → newest):
 $candleLines
+MARKET REGIME: ${_regime.classify(candles).regime}
+VOLUME PROFILE: ${_volumeProfile.calculate(candles).toJson()}
+MARKET STRUCTURE EVENTS:
+${_structure.analyze(candles).map((event) => event.toJson()).toList()}
 ''';
 
       final plan = await _ai.analyze(data, proMode: proMode);
@@ -261,15 +330,14 @@ $candleLines
         change: change,
         candles: candles,
         snapshot: data,
+        maxStopDistancePct: proMode ? 0.5 : 2.0,
       );
     } on AiServiceException catch (error) {
       _notify(error.message);
     } on MarketServiceException catch (error) {
-      _notify(error.statusCode == 404
-          ? SpirexStrings.noDataForSymbol
-          : SpirexStrings.connectionFailed);
-    } catch (_) {
-      _notify(SpirexStrings.connectionFailed);
+      _notify(error.message);
+    } catch (error) {
+      _notify('فشل التحليل: $error');
     }
   }
 
@@ -281,13 +349,22 @@ $candleLines
     required double? change,
     required List<Candle> candles,
     required String snapshot,
+    double? maxStopDistancePct,
   }) async {
+    final validation = _tradeValidator.validate(plan, marketPrice: price,
+        maxStopDistancePct: maxStopDistancePct ?? (_riskPreset == '0.5%' ? 0.5 : 2.0));
+    if (!validation.valid) {
+      _notify('تم رفض التحليل: ${validation.errors.join('؛ ')}');
+      return;
+    }
     final createdAt = DateTime.now().toUtc().toIso8601String();
     final id = '$symbol-${DateTime.now().microsecondsSinceEpoch}';
     final merged = <dynamic, dynamic>{
       ...plan,
       'id': id,
       'symbol': symbol,
+      'market': symbol == 'GOLD' ? 'gold_spot_reference' :
+          MarketService.isYahooSymbol(symbol) ? 'forex_or_index' : _marketType,
       'timeframe': timeframe,
       'price': price,
       'change24h': change,
@@ -298,11 +375,14 @@ $candleLines
     final record = <String, dynamic>{
       'id': id,
       'symbol': symbol,
+      'market': symbol == 'GOLD' ? 'gold_spot_reference' :
+          MarketService.isYahooSymbol(symbol) ? 'forex_or_index' : _marketType,
       'timeframe': timeframe,
       'decision': plan['decision'],
       'grade': plan['grade'],
       'playbook': plan['playbook'],
       'riskReward': plan['riskReward'],
+      'computedRiskReward': validation.riskReward,
       'entryLow': plan['entryLow'],
       'entryHigh': plan['entryHigh'],
       'entry': plan['entry'],
@@ -312,6 +392,10 @@ $candleLines
       'confidence': plan['confidence'],
       'summary': plan['conclusion'] ?? plan['quickRead'],
       'rawMarkdown': plan['rawMarkdown'],
+      'marketSnapshot': snapshot,
+      'price': price,
+      'change24h': change,
+      'validation': {'valid': true, 'computedRiskReward': validation.riskReward},
       'createdAt': createdAt,
       'savedAt': DateTime.now().toUtc().toIso8601String(),
     };
@@ -428,6 +512,9 @@ $candleLines
         if (changes.containsKey('risk')) {
           _riskPreset = changes['risk'] as String? ?? _riskPreset;
         }
+        if (changes.containsKey('marketType')) {
+          _marketType = changes['marketType'] as String? ?? _marketType;
+        }
       });
     }
   }
@@ -517,6 +604,9 @@ $candleLines
                     riskPreset: _riskPreset,
                     onRiskPresetChanged: (value) =>
                         unawaited(_updateSettings({'risk': value})),
+                    marketType: _marketType,
+                    onMarketTypeChanged: (value) =>
+                        unawaited(_updateSettings({'marketType': value})),
                     onOpenScreenshot: _openScreenshot,
                   ),
       );

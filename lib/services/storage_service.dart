@@ -30,6 +30,9 @@ class StorageService {
             analysis['savedAt'] ?? DateTime.now().toUtc().toIso8601String(),
       };
       history.insert(0, record);
+      // Keep local preferences storage bounded; detailed snapshots are retained
+      // for the latest 50 analyses only.
+      if (history.length > 50) history.removeRange(50, history.length);
       await prefs.setString(_historyKey, jsonEncode(history));
     } catch (error) {
       throw StorageServiceException('Could not save analysis history.',

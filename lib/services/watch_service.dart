@@ -66,14 +66,15 @@ class WatchService {
         _storageKey, jsonEncode(_watched.map((trade) => trade.toJson()).toList()));
   }
 
-  bool isWatching(String symbol) {
+  bool isWatching(String symbol, {String marketType = 'spot'}) {
     final normalized = symbol.toUpperCase();
-    return _watched.any((trade) =>
-        trade.symbol.toUpperCase() == normalized && trade.status == 'watching');
+    return _watched.any((trade) => trade.symbol.toUpperCase() == normalized &&
+        trade.marketType == marketType && trade.status == 'watching');
   }
 
   Future<void> add(WatchedTrade trade) async {
-    _watched.removeWhere((existing) => existing.symbol == trade.symbol);
+    _watched.removeWhere((existing) => existing.symbol == trade.symbol &&
+        existing.marketType == trade.marketType);
     _watched.insert(0, trade);
     await _persist();
     onChanged?.call(watched);
@@ -118,7 +119,11 @@ class WatchService {
 
   Future<void> _checkOne(WatchedTrade trade) async {
     try {
-      final price = await _market.fetchPrice(trade.symbol);
+      final price = switch (trade.marketType) {
+        'futures' => (await _market.fetchFuturesTicker(trade.symbol)).lastPrice,
+        'gold_spot_reference' => (await _market.fetchGoldChart(interval: '1h', range: '1d')).lastPrice,
+        _ => await _market.fetchPrice(trade.symbol),
+      };
       final direction = (trade.decision ?? 'BUY').toUpperCase() == 'SELL';
       final stop = trade.stopLoss;
       final target1 = trade.target1;

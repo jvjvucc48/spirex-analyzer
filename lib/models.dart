@@ -283,6 +283,7 @@ class WatchedTrade {
     required this.timeframe,
     required this.createdAt,
     required this.status,
+    this.marketType = 'spot',
     this.entryLow,
     this.entryHigh,
     this.stopLoss,
@@ -297,6 +298,7 @@ class WatchedTrade {
   final String timeframe;
   final DateTime createdAt;
   final String status; // watching | triggered | completed
+  final String marketType; // spot | futures | gold_spot_reference | forex_or_index
   final double? entryLow;
   final double? entryHigh;
   final double? stopLoss;
@@ -315,6 +317,7 @@ class WatchedTrade {
         timeframe: timeframe,
         createdAt: createdAt,
         status: status ?? this.status,
+        marketType: marketType,
         entryLow: entryLow,
         entryHigh: entryHigh,
         stopLoss: stopLoss,
@@ -332,6 +335,7 @@ class WatchedTrade {
         status: json['status']?.toString().isNotEmpty == true
             ? json['status'].toString()
             : 'watching',
+        marketType: json['marketType']?.toString() ?? 'spot',
         entryLow: _optionalNumber(json['entryLow'] ?? json['entry_low']),
         entryHigh: _optionalNumber(json['entryHigh'] ?? json['entry_high']),
         stopLoss: _optionalNumber(json['stopLoss'] ?? json['stop_loss']),
@@ -347,6 +351,7 @@ class WatchedTrade {
         'timeframe': timeframe,
         'createdAt': createdAt.toUtc().toIso8601String(),
         'status': status,
+        'marketType': marketType,
         if (entryLow != null) 'entryLow': entryLow,
         if (entryHigh != null) 'entryHigh': entryHigh,
         if (stopLoss != null) 'stopLoss': stopLoss,

@@ -40,6 +40,8 @@ class AppShell extends StatefulWidget {
     required this.onTtsChanged,
     required this.riskPreset,
     required this.onRiskPresetChanged,
+    required this.marketType,
+    required this.onMarketTypeChanged,
     required this.onClearWatchlist,
     this.analysisResult,
     this.onOpenScreenshot,
@@ -75,6 +77,8 @@ class AppShell extends StatefulWidget {
   final ValueChanged<bool> onTtsChanged;
   final String riskPreset;
   final ValueChanged<String> onRiskPresetChanged;
+  final String marketType;
+  final ValueChanged<String> onMarketTypeChanged;
   final VoidCallback onClearWatchlist;
   final Map<dynamic, dynamic>? analysisResult;
   final VoidCallback? onOpenScreenshot;
@@ -132,6 +136,8 @@ class _AppShellState extends State<AppShell> {
         onTtsChanged: widget.onTtsChanged,
         riskPreset: widget.riskPreset,
         onRiskPresetChanged: widget.onRiskPresetChanged,
+        marketType: widget.marketType,
+        onMarketTypeChanged: widget.onMarketTypeChanged,
         onClearHistory: widget.onClearHistory,
         onClearWatchlist: widget.onClearWatchlist,
       ),

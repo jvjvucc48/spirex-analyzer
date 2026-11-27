@@ -195,18 +195,24 @@ class _AnalysisTabState extends State<AnalysisTab> {
     );
   }
 
-  String _watchIdFor(dynamic symbol) =>
-      '${symbol ?? _symbol}'.toUpperCase();
+  String _watchIdFor(dynamic symbol, [dynamic market]) {
+    final symbolText = symbol?.toString() ?? _symbol;
+    final marketText = market?.toString() ?? 'spot';
+    return '$symbolText-$marketText'.toUpperCase();
+  }
 
   void _watchCurrent() {
     final result = widget.result;
     if (result == null) return;
+    final symbol = result['symbol']?.toString() ?? _symbol;
+    final marketType = result['market']?.toString() ?? 'spot';
     final trade = WatchedTrade(
-      id: _watchIdFor(result['symbol']),
-      symbol: _watchIdFor(result['symbol']),
+      id: _watchIdFor(symbol, marketType),
+      symbol: symbol.toUpperCase(),
       timeframe: result['timeframe']?.toString() ?? _timeframe,
       createdAt: DateTime.now().toUtc(),
       status: 'watching',
+      marketType: marketType,
       entryLow: _asDouble(result['entryLow']) ?? _asDouble(result['entry']),
       entryHigh: _asDouble(result['entryHigh']),
       stopLoss: _asDouble(result['stopLoss']),

@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../core/constants.dart';
+import 'trade_validator.dart';
 
 /// Calls the Spirex Supabase Edge Function and normalizes its Markdown output.
 ///
@@ -15,6 +16,7 @@ class AiService {
       : _client = client ?? http.Client();
 
   final http.Client _client;
+  final TradeValidator _validator = const TradeValidator();
   String model;
 
   static const _rulesBlock = '''
@@ -22,8 +24,8 @@ class AiService {
 1. Trend and momentum agree across ≥ 2 of 3 timeframes (1h / 4h / 1d)
 2. Price is at or near a confirmed zone: support/resistance, fair value gap (FVG), or order block
 3. RSI is NOT extreme in the direction of the trade (no BUY at RSI > 70, no SELL at RSI < 30)
-4. Volume confirms — 24h volume is not in the bottom 20% of last 30 days
-5. No major economic event on the affected asset within the next 30 minutes
+4. Evaluate volume only against a supplied historical baseline; if unavailable, mark it UNKNOWN and do not claim confirmation.
+5. Evaluate event risk only when a timestamped economic-calendar feed is supplied; otherwise mark it UNKNOWN and never claim that no event is scheduled.
 6. R:R ≥ 1:2 (never enter a 1:0.5 trade — "a 1:0.5 trade isn't worth the stress")
 
 ## Stop loss
@@ -40,11 +42,11 @@ class AiService {
 - risk_per_trade = balance × risk_pct  (default 1%, max 2%, "expert" mode 0.5%)
 - lot = risk_per_trade / |entry − stop|
 
-## Pre-news rule
-- "0.5% at most for an expert" — before a major release (NFP, CPI, FOMC), risk is capped at 0.5% regardless of preset
+## Event-risk rule
+- Apply a 0.5% expert risk cap before major releases only when a timestamped calendar is included in DATA. If no calendar is supplied, mark event risk UNKNOWN; do not invent an event status.
 
 ## Concepts the AI must reference when present
-- Fair Value Gap (FVG) — price gaps that act as magnets
+- Fair Value Gap (FVG) — describe only gaps detected in supplied candles; do not assume they must fill
 - Smart Money (ICT) — order blocks, liquidity sweeps, imbalance
 - Playbook — a named repeating setup ("Breakout retest", "Liquidity grab", "FVG fill")
 - Streak — count consecutive winning calls; resets on a WAIT or loss
@@ -105,6 +107,8 @@ If format is not followed, response is rejected.
 
 Rules you MUST apply:
 $_rulesBlock
+
+DATA INTEGRITY: Use only facts explicitly present in DATA. Never invent order blocks, liquidity, news, volume percentiles, funding, open interest, or candle history. Label missing inputs UNKNOWN. If critical data is missing or contradictory, choose WAIT. Do not claim a probability of profit.
 
 TASK: analyze the market data and produce a trade plan.
 
@@ -170,11 +174,12 @@ $dataSnapshot
                 ],
               }),
             )
-            .timeout(const Duration(seconds: 90));
+            .timeout(const Duration(seconds: 125));
 
         if (response.statusCode == 429 || response.statusCode >= 500) {
-          lastError = 'HTTP ${response.statusCode}: ${response.body}';
-          continue; // 2s / 4s / 6s backoff
+          lastError = 'HTTP ${response.statusCode}: ${_safeBody(response.body)}';
+          if (attempt < maxAttempts - 1) continue;
+          break;
         }
         if (response.statusCode < 200 || response.statusCode >= 300) {
           final imageRejected = content.length > 1;
@@ -200,7 +205,18 @@ $dataSnapshot
           ];
           continue;
         }
-        return {..._parsePlan(raw), 'rawMarkdown': raw};
+        final plan = _parsePlan(raw);
+        final validation = _validator.validate(plan);
+        if (!validation.valid) {
+          throw AiServiceException(
+            'رفض النظام الخطة لأنها غير صالحة: ${validation.errors.join('؛ ')}',
+            cause: {'validationErrors': validation.errors, 'response': raw},
+          );
+        }
+        return {...plan,
+          if (validation.riskReward != null) 'riskReward': '1:${validation.riskReward!.toStringAsFixed(2)}',
+          'computedRiskReward': validation.riskReward,
+          'rawMarkdown': raw, 'validated': true};
       } on AiServiceException {
         rethrow;
       } on TimeoutException catch (error) {
@@ -213,12 +229,21 @@ $dataSnapshot
         throw AiServiceException('تعذر الاتصال بخدمة التحليل.', cause: error);
       }
     }
-    throw AiServiceException(
-        rejected
-            ? 'رُفضت الإجابة لعدم الالتزام بالتنسيق المطلوب. حاول مرة أخرى.'
-            : 'تعذر الحصول على تحليل صالح.',
-        cause: lastError);
+    final detail = lastError?.toString() ?? '';
+    final message = rejected
+        ? 'رُفضت الإجابة لعدم الالتزام بالتنسيق المطلوب. حاول مرة أخرى.'
+        : detail.contains('HTTP 429')
+            ? 'خدمة الذكاء الاصطناعي وصلت إلى حد الطلبات (429). حاول لاحقًا.'
+            : detail.contains('HTTP 5')
+                ? 'خادم الذكاء الاصطناعي يواجه عطلًا مؤقتًا.'
+                : detail.contains('empty response')
+                    ? 'خدمة الذكاء الاصطناعي أعادت إجابة فارغة.'
+                    : 'تعذر الحصول على تحليل صالح بعد $maxAttempts محاولات.';
+    throw AiServiceException(message, cause: lastError);
   }
+
+  String _safeBody(String body) =>
+      body.length > 1200 ? '${body.substring(0, 1200)}…' : body;
 
   String _extractText(String body) {
     dynamic decoded;
@@ -240,6 +265,11 @@ $dataSnapshot
             .map((part) => part['text']?.toString() ?? '')
             .join('\n');
         if (parts.trim().isNotEmpty) return parts;
+      }
+      final data = decoded['data'];
+      if (data is Map) {
+        final nested = _extractText(jsonEncode(data));
+        if (nested.trim().isNotEmpty && nested != jsonEncode(data)) return nested;
       }
       final choices = decoded['choices'];
       if (choices is List && choices.isNotEmpty && choices.first is Map) {

@@ -53,3 +53,28 @@ extracted from the real Spirex app.
 - Android: POST_NOTIFICATIONS permission, core-library desugaring for the
   notifications plugin, app label "Spirex".
 - Removed the old `google_fonts` dependency and the legacy tabs UI.
+
+## 2.0.0 — 2026-11-27
+
+### Analysis and validation
+- Standardized EMA warm-up using an initial SMA seed.
+- Added ADX, Stochastic RSI, session VWAP, and volume SMA calculations.
+- Added OHLC/time-series data quality checks and a heuristic market-regime classifier.
+- Added candle-derived BOS, FVG, equal-high/low and liquidity-sweep observations plus an approximate typical-price volume profile; these are heuristics, not tick-level volume-at-price or institutional order-flow evidence.
+- Added strict BUY/SELL trade validation, directionally correct stop/target checks, a minimum computed 1:2 R:R, and preset stop-distance caps. AI-provided R:R is replaced by the independently calculated value.
+- Increased the analysis context from six to up to 120 timestamped candles and added market-structure context.
+- Gold now uses XAU/USD OHLC candles rather than a live quote-only analysis.
+
+### Market coverage and AI
+- Added a persistent Spot/Futures selector and Binance USD-M Futures klines, ticker, funding-rate and open-interest context.
+- Kept Spot and Futures data paths separate, including multi-timeframe requests.
+- Added DeepSeek model choices alongside OpenAI-compatible models.
+- Added a new Supabase Edge Function with optional independent reviewer pass and server-side provider secrets.
+- Improved AI response extraction and HTTP/empty-response diagnostics.
+
+### Simulation and persistence foundation
+- Added deterministic Backtesting and Paper Trading services with conservative stop-first handling when stop and target touch within the same OHLC candle.
+- Added Supabase migration schema for snapshots, analyses, backtests and paper trades with row-level security.
+- Added unit tests for the new calculation and validation services.
+
+See `README_V2_AR.md` for deployment instructions and the explicitly unfinished integrations/limitations.

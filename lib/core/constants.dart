@@ -1,5 +1,5 @@
 const String appName = 'Spirex';
-const String appVersion = '1.1.0';
+const String appVersion = '2.0.0';
 const String supabaseProjectUrl = 'https://fasvgpijkvvpmwrzesiy.supabase.co';
 const String aiEndpoint = '$supabaseProjectUrl/functions/v1/spirex-ai';
 const String ttsEndpoint = '$supabaseProjectUrl/functions/v1/tts';
@@ -33,7 +33,7 @@ const List<String> supportedYahooSymbols = [
   '^DJI',
 ];
 
-const List<String> supportedTimeframes = ['1h', '4h', '1d'];
+const List<String> supportedTimeframes = ['15m', '1h', '4h', '1d'];
 
 const Duration networkTimeout = Duration(seconds: 15);
 
@@ -48,7 +48,9 @@ const String yahooFinanceBaseUrl = 'https://query1.finance.yahoo.com/v8/finance/
 
 /// Default AI model; overridable in Settings.
 const String defaultAiModel = 'gpt-4o';
-const List<String> supportedAiModels = ['gpt-4o', 'gpt-4o-mini'];
+const List<String> supportedAiModels = [
+  'gpt-4o', 'gpt-4o-mini', 'deepseek-chat', 'deepseek-reasoner'
+];
 
 /// TTS voices (OpenAI-compatible edge function).
 const List<String> supportedVoices = ['alloy', 'echo', 'fable', 'onyx', 'nova', 'shimmer'];

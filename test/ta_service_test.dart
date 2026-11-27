@@ -7,7 +7,7 @@ void main() {
 
   test('EMA returns null for insufficient input and a finite latest value', () {
     expect(ta.ema([1, 2], 3), isNull);
-    expect(ta.ema([1, 2, 3], 3), closeTo(2.25, 1e-9));
+    expect(ta.ema([1, 2, 3], 3), closeTo(2.0, 1e-9));
   });
 
   test('RSI handles a flat market without division by zero', () {

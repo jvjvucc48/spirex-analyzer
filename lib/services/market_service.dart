@@ -123,6 +123,7 @@ class MarketService {
     http.Client? client,
     this.timeout = const Duration(seconds: 12),
     this.binanceBaseUrl = 'https://api.binance.com',
+    this.binanceFuturesBaseUrl = 'https://fapi.binance.com',
     this.alternativeMeBaseUrl = 'https://api.alternative.me',
     this.goldApiBaseUrl = 'https://api.gold-api.com',
     this.coinGeckoBaseUrl = 'https://api.coingecko.com/api/v3',
@@ -136,6 +137,7 @@ class MarketService {
   final bool _ownsClient;
   final Duration timeout;
   final String binanceBaseUrl;
+  final String binanceFuturesBaseUrl;
   final String alternativeMeBaseUrl;
   final String goldApiBaseUrl;
   final String coinGeckoBaseUrl;
@@ -214,6 +216,65 @@ class MarketService {
       return Candle.fromBinanceKline(row);
     }).toList(growable: false);
   }
+
+  /// Fetches USD-M perpetual futures candles from Binance Futures.
+  /// This is deliberately separate from Spot data to prevent market mixing.
+  Future<List<Candle>> fetchFuturesKlines(
+    String symbol,
+    String interval, {
+    int limit = 500,
+    DateTime? startTime,
+    DateTime? endTime,
+  }) async {
+    final normalized = _normalizeSymbol(symbol);
+    final validInterval = _validateInterval(interval);
+    if (limit < 1 || limit > 1500) {
+      throw ArgumentError.value(limit, 'limit', 'Futures accepts 1–1500 candles');
+    }
+    if (startTime != null && endTime != null && !startTime.isBefore(endTime)) {
+      throw ArgumentError('startTime must be earlier than endTime');
+    }
+    final params = <String, String>{
+      'symbol': normalized,
+      'interval': validInterval,
+      'limit': '$limit',
+      if (startTime != null) 'startTime': '${startTime.toUtc().millisecondsSinceEpoch}',
+      if (endTime != null) 'endTime': '${endTime.toUtc().millisecondsSinceEpoch}',
+    };
+    final json = await _getJson(_uri(binanceFuturesBaseUrl, '/fapi/v1/klines', params));
+    if (json is! List) throw const FormatException('Futures klines response was not an array');
+    return json.map((row) {
+      if (row is! List) throw const FormatException('Invalid Futures kline row');
+      return Candle.fromBinanceKline(row);
+    }).toList(growable: false);
+  }
+
+  /// Futures 24-hour ticker, kept distinct from the Spot ticker.
+  Future<MarketTicker> fetchFuturesTicker(String symbol) async {
+    final normalized = _normalizeSymbol(symbol);
+    final json = await _getJson(_uri(binanceFuturesBaseUrl, '/fapi/v1/ticker/24hr', {'symbol': normalized}));
+    return MarketTicker.fromJson(_asMap(json));
+  }
+
+  /// Funding and open-interest context for USD-M perpetual futures.
+  Future<Map<String, double?>> fetchFuturesContext(String symbol) async {
+    final normalized = _normalizeSymbol(symbol);
+    final results = await Future.wait([
+      _getJson(_uri(binanceFuturesBaseUrl, '/fapi/v1/premiumIndex', {'symbol': normalized})),
+      _getJson(_uri(binanceFuturesBaseUrl, '/fapi/v1/openInterest', {'symbol': normalized})),
+    ]);
+    final funding = _asMap(results[0]);
+    final interest = _asMap(results[1]);
+    return {
+      'fundingRate': _optionalDouble(funding['lastFundingRate']),
+      'openInterest': _optionalDouble(interest['openInterest']),
+    };
+  }
+
+  /// Gold OHLC candles via Yahoo's XAUUSD=X instrument. This is a fallback
+  /// public feed, not an exchange-grade consolidated gold feed.
+  Future<YahooChart> fetchGoldChart({String interval = '1h', String range = '3mo'}) =>
+      fetchYahooChart('XAUUSD=X', interval: interval, range: range);
 
   /// Fetches an OHLCV chart for a forex pair or index from Yahoo Finance.
   /// The real app uses `query1.finance.yahoo.com/v8/finance/chart` with a
@@ -516,12 +577,16 @@ List<double?> _yahooNumbers(Object? value) => value is List
 /// Groups [bucket] consecutive candles into one OHLCV candle.
 List<Candle> _aggregateCandles(List<Candle> candles, int bucket) {
   if (bucket < 2 || candles.length < bucket) return candles;
+  final bucketMs = bucket * 60 * 60 * 1000;
+  final groups = <int, List<Candle>>{};
+  for (final candle in candles) {
+    final key = candle.openTime.toUtc().millisecondsSinceEpoch ~/ bucketMs;
+    groups.putIfAbsent(key, () => <Candle>[]).add(candle);
+  }
   final output = <Candle>[];
-  for (var start = 0; start < candles.length; start += bucket) {
-    final end = start + bucket <= candles.length
-        ? start + bucket
-        : candles.length;
-    final slice = candles.sublist(start, end);
+  final keys = groups.keys.toList()..sort();
+  for (final key in keys) {
+    final slice = groups[key]!;
     if (slice.isEmpty) continue;
     output.add(Candle(
       openTime: slice.first.openTime,
