@@ -1,15 +1,10 @@
-name: Build APK
+name: Build Latest Spirex APK
 on:
   push:
     branches: [main]
     paths:
-      - 'android/**'
-      - 'assets/**'
-      - 'lib/**'
-      - 'test/**'
-      - 'pubspec.yaml'
-      - 'pubspec.lock'
-      - 'analysis_options.yaml'
+      - 'spirex-remote/**'
+      - '.github/workflows/build-apk.yml'
   workflow_dispatch:
 permissions:
   contents: write
@@ -27,19 +22,36 @@ jobs:
           flutter-version: '3.24.0'
           channel: stable
           cache: true
-      - run: flutter pub get
-      - run: flutter analyze
-      - run: flutter test
-      - run: flutter build apk --release --split-per-abi
+      - name: Resolve Flutter packages
+        working-directory: spirex-remote
+        run: flutter pub get
+      - name: Analyze Dart sources
+        working-directory: spirex-remote
+        run: flutter analyze
+      - name: Run tests
+        working-directory: spirex-remote
+        run: flutter test
+      - name: Generate Android launcher icons
+        working-directory: spirex-remote
+        run: flutter pub run flutter_launcher_icons
+      - name: Build ARM release APKs
+        working-directory: spirex-remote
+        run: flutter build apk --release --split-per-abi
       - name: Stage APKs
+        working-directory: spirex-remote
         run: |
           mkdir -p out
-          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk out/spirex-arm64.apk
-          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk out/spirex-arm32.apk
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk out/spirex-latest-arm64.apk
+          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk out/spirex-latest-arm32.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: spirex-latest-apks
+          path: spirex-remote/out/*.apk
+          if-no-files-found: error
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: build-${{ github.run_number }}
-          name: Spirex Build ${{ github.run_number }}
-          files: out/*.apk
+          tag_name: spirex-build-${{ github.run_number }}
+          name: Spirex APK build ${{ github.run_number }}
+          files: spirex-remote/out/*.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

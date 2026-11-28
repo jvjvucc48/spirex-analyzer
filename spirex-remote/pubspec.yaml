@@ -1,0 +1,67 @@
+name: spirex_analyzer
+description: Arabic-first market analysis and trading-plan companion with a local deterministic engine.
+publish_to: 'none'
+version: 2.1.0+11
+
+environment:
+  sdk: '>=3.5.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  http: ^1.2.2
+  shared_preferences: ^2.3.2
+  fl_chart: ^0.69.0
+  intl: ^0.19.0
+  url_launcher: ^6.3.0
+  audioplayers: ^6.1.0
+  path_provider: ^2.1.4
+  flutter_markdown: ^0.7.3
+  shimmer: ^3.0.0
+  share_plus: ^10.0.0
+  xml: ^6.5.0
+  flutter_local_notifications: ^17.2.4
+  image_picker: ^1.1.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+  flutter_launcher_icons: ^0.13.1
+
+flutter:
+  uses-material-design: true
+
+  # Exact font files extracted from the real Spirex bundle.
+  # ALL Arabic text uses Cairo; ALL numbers/prices use ChakraPetch.
+  fonts:
+    - family: Cairo-Regular
+      fonts:
+        - asset: assets/fonts/Cairo-Regular.ttf
+    - family: Cairo-SemiBold
+      fonts:
+        - asset: assets/fonts/Cairo-SemiBold.ttf
+    - family: Cairo-Bold
+      fonts:
+        - asset: assets/fonts/Cairo-Bold.ttf
+    - family: Cairo-ExtraBold
+      fonts:
+        - asset: assets/fonts/Cairo-ExtraBold.ttf
+    - family: Cairo-Black
+      fonts:
+        - asset: assets/fonts/Cairo-Black.ttf
+    - family: ChakraPetch-Medium
+      fonts:
+        - asset: assets/fonts/ChakraPetch-Medium.ttf
+    - family: ChakraPetch-SemiBold
+      fonts:
+        - asset: assets/fonts/ChakraPetch-SemiBold.ttf
+    - family: ChakraPetch-Bold
+      fonts:
+        - asset: assets/fonts/ChakraPetch-Bold.ttf
+
+flutter_launcher_icons:
+  android: true
+  image_path: assets/icon.png
+  adaptive_icon_background: '#030F0A'
+  adaptive_icon_foreground: assets/icon_foreground.png
