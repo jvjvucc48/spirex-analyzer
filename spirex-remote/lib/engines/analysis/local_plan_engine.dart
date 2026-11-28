@@ -163,7 +163,7 @@ class LocalPlanEngine {
     final playbook = direction == 'BUY' ? 'ارتداد من دعم' : 'رفض مقاومة';
     final grade = votes >= 3 ? 'A' : 'B';
     final confidence = votes >= 3 ? 'HIGH' : 'MEDIUM';
-    final rrText = '1:2';
+    const rrText = '1:2';
     return <String, dynamic>{
       'decision': direction,
       'grade': grade,
